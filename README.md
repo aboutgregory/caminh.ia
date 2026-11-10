@@ -54,19 +54,34 @@ tools/collab/                    ponte MCP claude code ↔ antigravity
 research/                        PoCs (classificação supervisionada)
 ```
 
-## rodando o backend
+## ambiente de desenvolvimento (Windows)
 
-```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -e ".[dev]"
-copy .env.example .env          # preencher DATABASE_URL e ANTHROPIC_API_KEY
-.venv\Scripts\python.exe -m pytest -q
-.venv\Scripts\python.exe -m carrermatch.db.seeds.build_seed
-psql "%DATABASE_URL%" -f carrermatch/db/migrations/001_initial_schema.sql
-psql "%DATABASE_URL%" -f carrermatch/db/seeds/seed.sql
-.venv\Scripts\python.exe -m uvicorn carrermatch.main:app --reload
+```powershell
+git clone https://github.com/aboutgregory/caminh.ia.git caminh.ia
+cd caminh.ia
+powershell -ExecutionPolicy Bypass -File scripts\setup-dev.ps1
 ```
+
+O script é idempotente: instala os pré-requisitos que faltarem (Git, Python 3.12, Node LTS, GitHub CLI), cria o `backend\.venv`, roda o `npm ci`, cria os `.env` a partir dos exemplos, instala o pre-commit, registra a ponte MCP no Antigravity e termina rodando os testes e o build.
+
+**O que não está no GitHub e precisa ser copiado à mão** (o repositório é público):
+
+| arquivo | o que é |
+|---|---|
+| `backend\.env`, `frontend\.env` | segredos (senha do banco, chaves). nunca por chat, e-mail ou commit |
+| `caminhia-*.md`, `carrermatch-claude-code-handoff.md`, `arquitetura_previsao_carreira.md` | PRD, TRD, roadmap e documentos de segurança, internos da BHO |
+
+Não é preciso copiar `.collab\antigravity_env.json`: ele é regerado pelo handshake a cada sessão do Antigravity.
+
+### rodar
+
+```powershell
+backend\.venv\Scripts\python.exe -m uvicorn carrermatch.main:app --app-dir backend --reload   # API :8000
+npm --prefix frontend run dev                                                                # web :5173
+backend\.venv\Scripts\python.exe -m pytest -q backend                                        # testes
+```
+
+Sem `DATABASE_URL`, a API usa o seed em memória; sem `ANTHROPIC_API_KEY`, as descrições usam o fallback local. Use sempre `python -m ...`: o Controle de Aplicativos do Windows pode bloquear os `.exe` gerados pelo pip.
 
 ## desenvolvimento colaborativo
 

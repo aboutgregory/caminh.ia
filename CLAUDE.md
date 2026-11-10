@@ -8,7 +8,8 @@ produto: assistente que combina experiências (pessoais e profissionais) em 6–
 - `backend/carrermatch/db/migrations/001_initial_schema.sql` — schema (recriado na v2; o original não foi recuperado).
 - `backend/carrermatch/db/seeds/data/*.json` — vocabulário e knowledge graph curados; `build_seed.py` gera `seed.sql`. edite os JSONs, nunca o SQL.
 - `frontend/` — React + Vite (sprint 3, antigravity é R).
-- `tools/collab/` — servidores MCP da ponte claude ↔ antigravity.
+- `tools/collab/` — servidores MCP da ponte claude ↔ antigravity. `run_bridge.py` é o lançador portátil (sem caminhos absolutos no `.mcp.json`).
+- `scripts/setup-dev.ps1` — setup de uma máquina nova (idempotente).
 
 ## comandos (rodar em `backend/`)
 

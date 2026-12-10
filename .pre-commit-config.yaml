@@ -1,17 +1,18 @@
-# instalação (uma vez por clone):  backend\.venv\Scripts\pre-commit.exe install
+# instalação (uma vez por clone; o scripts/setup-dev.ps1 já faz):
+#   backend\.venv\Scripts\python.exe -m pre_commit install
+#
+# todos os hooks rodam via `python -m` (não pelos .exe gerados pelo pip): o Controle de
+# Aplicativos do Windows bloqueia esses executáveis não assinados; o python.exe é assinado.
 repos:
-  - repo: https://github.com/Yelp/detect-secrets
-    rev: v1.5.0
-    hooks:
-      - id: detect-secrets
-        args: ["--baseline", ".secrets.baseline"]
-        exclude: ^backend/carrermatch/db/seeds/seed\.sql$
-
-  # pre-commit-hooks via `python -m` (não pelos .exe gerados pelo pip): o Controle de
-  # Aplicativos do Windows bloqueia esses executáveis não assinados; o python.exe é assinado.
-  # chaves privadas: cobertas pelo PrivateKeyDetector do detect-secrets
   - repo: local
     hooks:
+      # segredos (inclui chaves privadas: PrivateKeyDetector)
+      - id: detect-secrets
+        name: detectar segredos
+        entry: python -m detect_secrets.pre_commit_hook --baseline .secrets.baseline
+        language: python
+        additional_dependencies: ["detect-secrets==1.5.0"]
+        exclude: ^backend/carrermatch/db/seeds/seed\.sql$
       - id: check-added-large-files
         name: bloquear arquivos grandes (>1 MB)
         entry: python -m pre_commit_hooks.check_added_large_files --maxkb=1024

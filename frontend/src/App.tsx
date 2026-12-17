@@ -15,7 +15,6 @@ import { ConsentBanner, loadConsent, type ConsentDecision } from "./components/C
 import { useRecommendations } from "./hooks/useRecommendations";
 import { useTrackEvent } from "./hooks/useTrackEvent";
 import { useMembership } from "./hooks/useMembership";
-import { canPreview } from "./lib/access";
 import { supabase } from "./lib/supabase";
 import type { CareerPath, RecommendationResponse } from "./types";
 import { AlertCircle, RotateCcw } from "lucide-react";
@@ -62,12 +61,8 @@ function MainApp() {
     }
   };
 
-  // regra da v1: sem login, só as 3 primeiras combinações mostram a prévia da descrição
+  // a prévia de 140 caracteres é aberta a todos; o texto completo pede login + plano (no diálogo)
   const handleOpenDescription = (path: CareerPath, index: number) => {
-    if (!canPreview(index, !!user)) {
-      requireLogin("Entre com sua conta para ver a descrição das outras combinações.");
-      return;
-    }
     setDescription({ path, index });
     track({
       event_type: "career_expanded",
@@ -181,7 +176,6 @@ function MainApp() {
 
             <ResultsSection
               paths={recommendations.paths}
-              isLoggedIn={!!user}
               onOpenDescription={handleOpenDescription}
               onOpenMentors={handleOpenMentors}
             />

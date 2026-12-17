@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Lock, X } from "lucide-react";
+import { X } from "lucide-react";
 import Topography from "./topography/Topography";
 import type { TopographyControl, TopographyPoint } from "./topography/Topography";
 import type { CareerPath } from "../types";
 import type { Theme } from "../hooks/useTheme";
-import { canPreview } from "../lib/access";
+import { excerpt } from "../lib/access";
 
 interface CareerMapVisualizationProps {
   paths: CareerPath[];
@@ -148,7 +148,6 @@ export const CareerMapVisualization: React.FC<CareerMapVisualizationProps> = ({
           {/* pontos de carreira: cada um no topo de um pico do relevo */}
           <ol className="pointer-events-none absolute inset-0" aria-label="Carreiras combinadas no mapa">
             {paths.map((path, i) => {
-              const open = canPreview(i, isLoggedIn);
               const stem = 14 + Math.max(1, Math.min(5, path.relevance)) * 4;
               const isActive = active === i;
               return (
@@ -180,15 +179,15 @@ export const CareerMapVisualization: React.FC<CareerMapVisualizationProps> = ({
                       setActive(isActive ? null : i);
                     }}
                     aria-expanded={isActive}
-                    aria-label={`carreira ${i + 1}: ${path.title}${open ? "" : " (entre para ver a descrição)"}`}
+                    aria-label={`carreira ${i + 1}: ${path.title}`}
                     className={`pointer-events-auto absolute left-0 grid h-11 w-11 -translate-x-1/2 place-items-center rounded-full border-2 font-data text-sm font-extrabold shadow-[0_0_24px_rgba(180,141,218,0.55)] transition-transform hover:scale-110 ${
                       isActive
                         ? "scale-110 border-ui-accent bg-ui-accent text-ui-bg"
                         : "border-ui-accent bg-ui-bg text-ui-accent"
-                    } ${open ? "" : "opacity-80"}`}
+                    }`}
                     style={{ bottom: stem - 4 }}
                   >
-                    {open ? i + 1 : <Lock className="h-4 w-4" aria-hidden />}
+                    {i + 1}
                   </button>
                 </li>
               );
@@ -226,12 +225,13 @@ export const CareerMapVisualization: React.FC<CareerMapVisualizationProps> = ({
               <h3 id="mapa-card-titulo" className="mt-1 text-lg font-extrabold leading-tight text-ui-text">
                 {activePath.title}
               </h3>
+              <p className="mt-2 text-sm leading-relaxed text-ui-text2">{excerpt(activePath.description).text}</p>
               <button
                 type="button"
                 onClick={() => onOpenDescription(activePath, active ?? 0)}
                 className="ui-btn ui-btn--p ui-btn--sm mt-4 w-full"
               >
-                {canPreview(active ?? 0, isLoggedIn) ? "ver descrição" : "entre para ver a descrição"}
+                ver descrição
               </button>
             </div>
           )}
@@ -239,7 +239,7 @@ export const CareerMapVisualization: React.FC<CareerMapVisualizationProps> = ({
         <p className="mt-3 text-[13px] text-ui-text3">
           {isLoggedIn
             ? "passe o mouse ou toque em um pico para ver cada carreira"
-            : "sem login, você vê a descrição das 3 primeiras · entre para ver as outras"}
+            : "passe o mouse ou toque em um pico para ver cada carreira · entre para ler a descrição completa"}
         </p>
       </div>
     </section>

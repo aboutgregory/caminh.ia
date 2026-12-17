@@ -1,18 +1,15 @@
-import { Lock } from "lucide-react";
 import type { CareerPath } from "../types";
-import { canPreview } from "../lib/access";
+import { excerpt } from "../lib/access";
 
 interface ResultsSectionProps {
   paths: CareerPath[];
-  isLoggedIn: boolean;
   onOpenDescription: (path: CareerPath, index: number) => void;
   onOpenMentors: (path: CareerPath) => void;
 }
 
-/** Lista das carreiras combinadas: só título, "ver descrição" e "encontrar mentor-griot". */
+/** Lista das carreiras combinadas: título, prévia de 140 caracteres (para todos), "ver descrição" e "encontrar mentor-griot". */
 export const ResultsSection: React.FC<ResultsSectionProps> = ({
   paths,
-  isLoggedIn,
   onOpenDescription,
   onOpenMentors,
 }) => (
@@ -24,11 +21,12 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
 
       <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {paths.map((path, i) => {
-          const open = canPreview(i, isLoggedIn);
           return (
             <li key={path.id} className="flex flex-col rounded-[20px] border border-ui-line bg-ui-surface p-6">
               <span className="font-data text-sm font-extrabold text-ui-accent">{String(i + 1).padStart(2, "0")}</span>
               <h3 className="mt-4 text-xl font-extrabold leading-tight tracking-[-0.02em] text-ui-text">{path.title}</h3>
+              {/* texto puro: a descrição vem da API e nunca é renderizada como HTML */}
+              <p className="mt-3 text-sm leading-relaxed text-ui-text2">{excerpt(path.description).text}</p>
 
               <div className="mt-auto flex flex-col gap-2 pt-6">
                 <button
@@ -36,8 +34,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   onClick={() => onOpenDescription(path, i)}
                   className="ui-btn ui-btn--g ui-btn--sm w-full"
                 >
-                  {!open && <Lock className="h-4 w-4" aria-hidden />}
-                  {open ? "ver descrição" : "entre para ver a descrição"}
+                  ver descrição
                 </button>
                 <button type="button" onClick={() => onOpenMentors(path)} className="ui-btn ui-btn--p ui-btn--sm w-full">
                   encontrar mentor-griot

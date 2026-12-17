@@ -6,5 +6,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: '/caminho/',
   build: { outDir: 'dist/caminho', emptyOutDir: true },
+  // só VITE_* e as duas variáveis públicas da integração Supabase entram no bundle
+  envPrefix: ['VITE_', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY'],
   plugins: [react()],
 })

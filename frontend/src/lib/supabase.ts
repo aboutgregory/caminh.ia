@@ -1,7 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "https://dummy-project.supabase.co";
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "dummy-anon-key";
+// aceita os nomes da integração Supabase ↔ Vercel (NEXT_PUBLIC_*); são valores públicos por natureza
+const env = import.meta.env;
+const supabaseUrl = env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || "https://dummy-project.supabase.co";
+const supabaseAnonKey =
+  env.VITE_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "dummy-anon-key";
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 

@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Navbar } from "./components/Navbar";
+import { HowItWorks } from "./components/HowItWorks";
+import { SiteFooter } from "./components/layout/SiteFooter";
+import { useTheme } from "./hooks/useTheme";
 import { HeroSection } from "./components/HeroSection";
 import { CareerMapVisualization } from "./components/CareerMapVisualization";
 import { ResultsSection } from "./components/ResultsSection";
@@ -25,6 +28,7 @@ const queryClient = new QueryClient({
 });
 
 function MainApp() {
+  const { theme, setTheme } = useTheme();
   const [user, setUser] = useState<{ email?: string | null; id?: string } | null>(null);
   // LGPD: null = ainda não decidiu → nada é enviado até a pessoa responder ao banner
   const [consent, setConsent] = useState<ConsentDecision>(loadConsent);
@@ -98,7 +102,7 @@ function MainApp() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-dark-900 text-ink selection:bg-brand-light/30 selection:text-brand-light">
+    <div className="min-h-screen flex flex-col bg-ui-bg text-ui-text">
       <Navbar
         userEmail={user?.email}
         onOpenAuth={() => {
@@ -114,12 +118,12 @@ function MainApp() {
 
         {error && (
           <div className="max-w-3xl mx-auto px-4 mb-8">
-            <div role="alert" className="p-4 rounded-2xl bg-danger/10 border border-danger/40 text-ink text-sm flex items-start gap-3 shadow-lg">
+            <div role="alert" className="p-4 rounded-[20px] bg-ui-surface border border-danger/50 text-ui-text text-sm flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-danger shrink-0 mt-0.5" aria-hidden />
               <div className="space-y-1">
                 <span className="font-semibold block">{error.message}</span>
                 {error.correlationId && (
-                  <span className="text-xs font-data text-ink-3 block">
+                  <span className="text-xs font-data text-ui-text3 block">
                     ID da transação: {error.correlationId}
                   </span>
                 )}
@@ -134,7 +138,8 @@ function MainApp() {
         )}
 
         {recommendations && (
-          <div ref={mapRef} className="space-y-12 pb-24">
+          // telas 2+ ainda não migradas para o tema claro: ficam no escuro até a próxima etapa
+          <div ref={mapRef} data-theme="dark" className="space-y-12 bg-dark-900 py-16 text-ink">
             {/* Visualização de Ilhas Mario World */}
             <CareerMapVisualization
               paths={recommendations.paths}
@@ -167,9 +172,13 @@ function MainApp() {
             </div>
           </div>
         )}
+        <HowItWorks />
       </main>
 
-      {/* Modais */}
+      <SiteFooter theme={theme} onThemeChange={setTheme} />
+
+      {/* Modais e banner LGPD ainda no visual escuro; migram junto com as telas 2+ */}
+      <div data-theme="dark" className="text-ink">
       <CareerDetailsModal
         path={selectedPath}
         onClose={() => setSelectedPath(null)}
@@ -211,6 +220,7 @@ function MainApp() {
 
       {/* Banner de Consentimento LGPD Obrigatório */}
       <ConsentBanner decision={consent} onDecide={setConsent} attentionSignal={consentAttention} />
+      </div>
     </div>
   );
 }

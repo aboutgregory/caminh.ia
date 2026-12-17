@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     supabase_url: str | None = None                 # habilita JWKS (chaves assimétricas ES256/RS256)
     supabase_jwt_secret: SecretStr | None = None    # chave legada HS256
     supabase_jwt_audience: str = "authenticated"
+    # Terra Fértil (Supabase do Repertório Digital): quando configurada, é ELA o provedor de identidade
+    # (login por código no e-mail, mesma sessão do repertorio.bho.digital) e a fonte dos planos.
+    # A anon key é pública por natureza; nenhuma chave de serviço da Terra Fértil fica aqui.
+    terra_fertil_url: str | None = None
+    terra_fertil_anon_key: str | None = None
+
     # só para DELETE /users/me (revogar o usuário no Supabase Auth). nunca vai ao frontend.
     supabase_service_role_key: SecretStr | None = None
 
@@ -63,6 +69,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def terra_fertil_enabled(self) -> bool:
+        return bool(self.terra_fertil_url and self.terra_fertil_anon_key)
 
     @property
     def is_production(self) -> bool:

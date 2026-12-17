@@ -10,11 +10,15 @@ Algoritmos aceitos são fixos (sem `alg: none`, sem confusão HS/RS):
   - ES256/RS256 via JWKS em {SUPABASE_URL}/auth/v1/.well-known/jwks.json
     (chaves assimétricas — padrão dos projetos Supabase novos).
 O token só é aceito do header Authorization: Bearer, nunca de query string.
+
+Com TERRA_FERTIL_URL + TERRA_FERTIL_ANON_KEY, o provedor de identidade passa a ser a Terra Fértil
+(Supabase do Repertório Digital): o token é validado lá (`/auth/v1/user`). Token recusado → 401;
+Terra Fértil fora do ar → 503 (nunca "rebaixa" para anônimo).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from uuid import UUID
 
@@ -23,6 +27,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from carrermatch.config import Settings, get_settings
+from carrermatch.integrations.terra_fertil import TerraFertilClient, TerraFertilUnavailable
 
 _bearer = HTTPBearer(auto_error=False)
 ASYMMETRIC_ALGS = ("ES256", "RS256")
@@ -34,6 +39,7 @@ class AuthUser:
     id: UUID
     email: str | None
     claims: dict
+    token: str = field(default="", repr=False, compare=False)   # repassado à Terra Fértil (plano)
 
 
 @lru_cache(maxsize=4)
@@ -85,13 +91,37 @@ def decode_token(token: str, settings: Settings) -> AuthUser:
     return AuthUser(id=user_id, email=claims.get("email"), claims=claims)
 
 
+@lru_cache(maxsize=2)
+def _terra_fertil(url: str, anon_key: str) -> TerraFertilClient:
+    return TerraFertilClient(url, anon_key)
+
+
+def get_terra_fertil(settings: Settings = Depends(get_settings)) -> TerraFertilClient | None:
+    if not settings.terra_fertil_enabled:
+        return None
+    return _terra_fertil(settings.terra_fertil_url, settings.terra_fertil_anon_key)  # type: ignore[arg-type]
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     settings: Settings = Depends(get_settings),
+    terra_fertil: TerraFertilClient | None = Depends(get_terra_fertil),
 ) -> AuthUser | None:
     if credentials is None:
         return None
-    return decode_token(credentials.credentials, settings)
+    token = credentials.credentials
+    if terra_fertil is not None:
+        try:
+            member = await terra_fertil.get_user(token)
+        except TerraFertilUnavailable:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, detail="Login temporariamente indisponível."
+            ) from None
+        if member is None:
+            raise _unauthorized("Sessão expirada. Faça login novamente.")
+        return AuthUser(id=member.id, email=member.email, claims={}, token=token)
+    user = decode_token(token, settings)
+    return AuthUser(id=user.id, email=user.email, claims=user.claims, token=token)
 
 
 async def require_auth(user: AuthUser | None = Depends(get_current_user)) -> AuthUser:

@@ -3,7 +3,7 @@
   "rewrites": [
     {
       "source": "/caminho/api/:path*",
-      "destination": "https://caminhia-api.vercel.app/:path*"
+      "destination": "https://caminhia-api-bho-black-h-office-s-projects.vercel.app/:path*"
     },
     {
       "source": "/caminho",

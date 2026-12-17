@@ -8,8 +8,9 @@ correspondente (ex.: sem SUPABASE_JWT_SECRET/URL, rotas autenticadas respondem
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import AliasChoices, Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -20,7 +21,11 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "test", "production"] = "development"
 
-    database_url: str = Field(default="postgresql://postgres@localhost:5432/caminhia")
+    # POSTGRES_URL é o nome que a integração Supabase ↔ Vercel cria (pooler, porta 6543)
+    database_url: str = Field(
+        default="postgresql://postgres@localhost:5432/caminhia",
+        validation_alias=AliasChoices("database_url", "postgres_url"),
+    )
     db_pool_min: int = 1
     db_pool_max: int = 10
     # 0 obrigatório atrás do pooler em modo transação do Supabase (porta 6543), que não suporta prepared statements
@@ -43,6 +48,12 @@ class Settings(BaseSettings):
     supabase_url: str | None = None                 # habilita JWKS (chaves assimétricas ES256/RS256)
     supabase_jwt_secret: SecretStr | None = None    # chave legada HS256
     supabase_jwt_audience: str = "authenticated"
+    # Terra Fértil (Supabase do Repertório Digital): quando configurada, é ELA o provedor de identidade
+    # (login por código no e-mail, mesma sessão do repertorio.bho.digital) e a fonte dos planos.
+    # A anon key é pública por natureza; nenhuma chave de serviço da Terra Fértil fica aqui.
+    terra_fertil_url: str | None = None
+    terra_fertil_anon_key: str | None = None
+
     # só para DELETE /users/me (revogar o usuário no Supabase Auth). nunca vai ao frontend.
     supabase_service_role_key: SecretStr | None = None
 
@@ -60,8 +71,23 @@ class Settings(BaseSettings):
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @property
+    def terra_fertil_enabled(self) -> bool:
+        return bool(self.terra_fertil_url and self.terra_fertil_anon_key)
+
+    @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @field_validator("database_url")
+    @classmethod
+    def _keep_only_sslmode(cls, url: str) -> str:
+        # a URL da integração traz parâmetros extras (ex.: supa=base-pooler.x) que o asyncpg
+        # repassaria ao Postgres como configuração desconhecida; só o sslmode interessa
+        parts = urlsplit(url)
+        if not parts.query:
+            return url
+        query = urlencode([(k, v) for k, v in parse_qsl(parts.query) if k == "sslmode"])
+        return urlunsplit(parts._replace(query=query))
 
     @model_validator(mode="after")
     def _no_wildcard_cors_in_production(self) -> "Settings":

@@ -66,7 +66,7 @@ class TestRecommendations:
         resp = post(api)
         assert resp.status_code == 200, resp.text
         body = resp.json()
-        assert 6 <= len(body["paths"]) <= 21
+        assert 6 <= len(body["paths"]) <= 12
         assert body["model_version"] == "hybrid-v1+claude-sonnet-5-5"
         assert body["saved"] is False  # anônimo (RN-06/07)
         for i, p in enumerate(body["paths"], 1):
@@ -77,7 +77,7 @@ class TestRecommendations:
             assert 1 <= p["relevance"] <= 5
             assert p["description_source"] == "claude"
         titles = {p["title"] for p in body["paths"]}
-        assert "Especialista em Growth para Longevidade" in titles
+        assert "Consultor(a) de Performance Humana para Times de Vendas" in titles
 
     def test_generated_event_logged_without_free_text(self, api):  # RN-10 + minimização
         post(api)

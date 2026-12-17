@@ -8,6 +8,7 @@ import type {
   RecommendationRequest,
   RecommendationResponse,
   UserDataExport,
+  Membership,
 } from "../types";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -136,6 +137,18 @@ export const api = {
     return request<UserDataExport>("/users/me/data", {
       method: "GET",
     });
+  },
+
+  /**
+   * Plano Terra Fértil da pessoa logada. A rota nasce com a integração do webhook;
+   * até lá (404) ou em qualquer falha, a resposta é "sem plano ativo".
+   */
+  async getMembership(): Promise<Membership> {
+    try {
+      return await request<Membership>("/users/me/membership", { method: "GET" });
+    } catch {
+      return { active: false, plan: null };
+    }
   },
 
   async deleteAccount(): Promise<void> {

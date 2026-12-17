@@ -7,13 +7,15 @@ import { useTheme } from "./hooks/useTheme";
 import { HeroSection } from "./components/HeroSection";
 import { CareerMapVisualization } from "./components/CareerMapVisualization";
 import { ResultsSection } from "./components/ResultsSection";
-import { CareerDetailsModal } from "./components/CareerDetailsModal";
+import { DescriptionDialog } from "./components/DescriptionDialog";
 import { MentorForm } from "./components/MentorForm";
 import { AuthModal } from "./components/AuthModal";
 import { AccountModal } from "./components/AccountModal";
 import { ConsentBanner, loadConsent, type ConsentDecision } from "./components/ConsentBanner";
 import { useRecommendations } from "./hooks/useRecommendations";
 import { useTrackEvent } from "./hooks/useTrackEvent";
+import { useMembership } from "./hooks/useMembership";
+import { canPreview } from "./lib/access";
 import { supabase } from "./lib/supabase";
 import type { CareerPath, RecommendationResponse } from "./types";
 import { AlertCircle, RotateCcw } from "lucide-react";
@@ -35,7 +37,7 @@ function MainApp() {
   const [consentAttention, setConsentAttention] = useState(0);
   const [recommendations, setRecommendations] = useState<RecommendationResponse | null>(null);
   const [submittedExperiences, setSubmittedExperiences] = useState<string[]>([]);
-  const [selectedPath, setSelectedPath] = useState<CareerPath | null>(null);
+  const [description, setDescription] = useState<{ path: CareerPath; index: number } | null>(null);
   const [mentorPath, setMentorPath] = useState<CareerPath | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
@@ -44,6 +46,35 @@ function MainApp() {
   const mapRef = useRef<HTMLDivElement>(null);
   const { track } = useTrackEvent();
   const { mutate: fetchRecommendations, isPending, error } = useRecommendations();
+  const { membership } = useMembership(user?.id);
+
+  const requireLogin = (reason: string) => {
+    setAuthReason(reason);
+    setIsAuthOpen(true);
+  };
+
+  const handleOpenMentors = (path: CareerPath) => {
+    setDescription(null);
+    if (!user) {
+      requireLogin("É necessário entrar para encontrar um mentor-griot desta área.");
+    } else {
+      setMentorPath(path);
+    }
+  };
+
+  // regra da v1: sem login, só as 3 primeiras combinações mostram a prévia da descrição
+  const handleOpenDescription = (path: CareerPath, index: number) => {
+    if (!canPreview(index, !!user)) {
+      requireLogin("Entre com sua conta para ver a descrição das outras combinações.");
+      return;
+    }
+    setDescription({ path, index });
+    track({
+      event_type: "career_expanded",
+      request_id: recommendations?.request_id,
+      role_id: path.id,
+    });
+  };
 
   // Monitora sessão Supabase
   useEffect(() => {
@@ -138,36 +169,25 @@ function MainApp() {
         )}
 
         {recommendations && (
-          // telas 2+ ainda não migradas para o tema claro: ficam no escuro até a próxima etapa
-          <div ref={mapRef} data-theme="dark" className="space-y-12 bg-dark-900 py-16 text-ink">
-            {/* Visualização de Ilhas Mario World */}
+          <div ref={mapRef} className="scroll-mt-20 space-y-16 border-t border-ui-line py-16">
             <CareerMapVisualization
               paths={recommendations.paths}
-              onSelectPath={(path) => setSelectedPath(path)}
-              selectedPathId={selectedPath?.id}
+              isLoggedIn={!!user}
+              theme={theme}
+              onOpenDescription={handleOpenDescription}
             />
 
-            {/* Catálogo de Resultados em Cards */}
             <ResultsSection
               paths={recommendations.paths}
-              onOpenDetails={(path) => setSelectedPath(path)}
-              onOpenMentors={(path) => {
-                if (!user) {
-                  setAuthReason("É necessário entrar para solicitar mentoria com profissionais desta área.");
-                  setIsAuthOpen(true);
-                } else {
-                  setMentorPath(path);
-                }
-              }}
+              isLoggedIn={!!user}
+              onOpenDescription={handleOpenDescription}
+              onOpenMentors={handleOpenMentors}
             />
 
-            <div className="text-center pt-8">
-              <button
-                onClick={handleReset}
-                className="px-6 py-2.5 rounded-full glass border-brand-light/30 text-brand-light hover:border-brand-light text-xs font-medium inline-flex items-center gap-2 transition-all"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-brand-light" />
-                <span>Explorar Novas Vivências</span>
+            <div className="text-center">
+              <button type="button" onClick={handleReset} className="ui-btn ui-btn--g ui-btn--sm">
+                <RotateCcw className="h-4 w-4" aria-hidden />
+                <span>combinar outras experiências</span>
               </button>
             </div>
           </div>
@@ -177,31 +197,24 @@ function MainApp() {
 
       <SiteFooter theme={theme} onThemeChange={setTheme} />
 
-      {/* Modais e banner LGPD ainda no visual escuro; migram junto com as telas 2+ */}
-      <div data-theme="dark" className="text-ink">
-      <CareerDetailsModal
-        path={selectedPath}
-        onClose={() => setSelectedPath(null)}
-        onOpenMentors={(path) => {
-          setSelectedPath(null);
-          if (!user) {
-            setAuthReason("É necessário entrar para solicitar mentoria com profissionais desta área.");
-            setIsAuthOpen(true);
-          } else {
-            setMentorPath(path);
-          }
-        }}
-        requestId={recommendations?.request_id}
+      <DescriptionDialog
+        key={description?.path.id ?? "none"}
+        path={description?.path ?? null}
+        index={description?.index ?? 0}
+        isLoggedIn={!!user}
+        hasActivePlan={membership.active}
+        onClose={() => setDescription(null)}
+        onRequireLogin={requireLogin}
+        onOpenMentors={handleOpenMentors}
       />
 
+      {/* Formulário de mentoria, login, conta e banner LGPD ainda no visual escuro; migram nas próximas telas */}
+      <div data-theme="dark" className="text-ink">
       <MentorForm
         path={mentorPath}
         experiences={submittedExperiences}
         isAuthenticated={!!user}
-        onRequireAuth={() => {
-          setAuthReason("É necessário entrar para ver e solicitar mentoria.");
-          setIsAuthOpen(true);
-        }}
+        onRequireAuth={() => requireLogin("É necessário entrar para ver e solicitar mentoria.")}
         onClose={() => setMentorPath(null)}
       />
 

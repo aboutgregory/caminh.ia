@@ -117,3 +117,10 @@ export interface UserDataExport {
   }>;
   exportado_em: string;
 }
+
+export type TerraFertilPlan = "comunidade" | "semente" | "grao";
+
+export interface Membership {
+  active: boolean;
+  plan: TerraFertilPlan | null;
+}

@@ -1,6 +1,9 @@
 'use client';
 
-// Topography — React Bits (https://reactbits.dev), variante JavaScript + CSS, copiada sem alterações de lógica.
+// Topography — React Bits (https://reactbits.dev), variante JavaScript + CSS.
+// Alterações do caminh.ia (17/12/2026): picos fixos em `anchors` (uniform uPeaks), projeção dos picos
+// para a tela via `onProject`, controle imperativo `controlRef` (focus/pulse) e `pointerEffects`
+// para que hover e clique aconteçam só nos caminhos, nunca no relevo solto.
 import { useEffect, useRef, useState } from 'react';
 import './Topography.css';
 
@@ -17,6 +20,11 @@ const SCULPT_SIZE = 256;
 const SCULPT_SPAN = 48;
 const MAX_CELLS = 200000;
 const SUN = [-0.81, 0.58, -0.02];
+const MAX_PEAKS = 12;
+const PEAK_LEVEL = 1.05;
+const PEAK_MIN = 0.45;
+const PEAK_RADIUS = 0.62;
+const PEAK_LIFT = 0.22;
 const DIRECTIONS = { forward: [0, 1], backward: [0, -1], left: [-1, 0], right: [1, 0] };
 const HOVER_EFFECTS = ['lift', 'trace', 'light'];
 const MARKER_STYLES = { plus: 0, dots: 1 };
@@ -31,6 +39,7 @@ uniform vec2 uMorph;
 uniform sampler2D uSculpt;
 uniform float uSculptOn;
 uniform vec4 uPulses[${MAX_PULSES}];
+uniform vec4 uPeaks[${MAX_PEAKS}];
 uniform vec3 uEye;
 uniform vec3 uForward;
 uniform vec3 uNear;
@@ -75,7 +84,14 @@ float relief(vec2 t) {
   p = octave(p, vec2(1.9, 8.3));
   n += noise(p) * 0.04;
   float s = log(1.0 + exp(7.0 * (3.0 * n + 0.05))) / 7.0;
-  return s * s * 1.4 + 0.1 * n;
+  float peak = 0.0;
+  for (int i = 0; i < ${MAX_PEAKS}; i++) {
+    vec4 q = uPeaks[i];
+    if (q.z <= 0.0) continue;
+    vec2 d = t - q.xy;
+    peak += q.z * exp(-dot(d, d) / (q.w * q.w));
+  }
+  return s * s * 1.4 + 0.1 * n + peak;
 }
 
 float swell(vec2 t) {
@@ -573,6 +589,19 @@ const relief = (tx, tz, frequency, morphX, morphZ) => {
   return s * s * 1.4 + 0.1 * n;
 };
 
+const peaksAt = (data, count, tx, tz) => {
+  let lift = 0;
+  for (let i = 0; i < count; i++) {
+    const amp = data[i * 4 + 2];
+    if (amp <= 0) continue;
+    const dx = tx - data[i * 4];
+    const dz = tz - data[i * 4 + 1];
+    const r = data[i * 4 + 3];
+    lift += amp * Math.exp(-(dx * dx + dz * dz) / (r * r));
+  }
+  return lift;
+};
+
 const fineDetail = (tx, tz, frequency) => {
   const px = tx * frequency * 5 + 13.1;
   const pz = tz * frequency * 5 + 4.7;
@@ -697,6 +726,10 @@ const Topography = ({
   intro = true,
   lightMode = false,
   dpr,
+  anchors,
+  pointerEffects = true,
+  onProject,
+  controlRef,
   className = '',
   style
 }) => {
@@ -734,7 +767,11 @@ const Topography = ({
     glitch: clamp(glitch, 0, 1),
     intro,
     lightMode,
-    dpr
+    dpr,
+    anchors: Array.isArray(anchors) ? anchors.slice(0, MAX_PEAKS) : [],
+    pointerEffects,
+    onProject,
+    controlRef
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -869,6 +906,8 @@ const Topography = ({
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const matrix = new Float32Array(16);
     const pulseData = new Float32Array(MAX_PULSES * 4);
+    const peakData = new Float32Array(MAX_PEAKS * 4);
+    const peaks = { key: '', world: [], lift: [], focus: null, points: [] };
     const glitchData = new Float32Array(12);
     const glitch = { until: 0, next: 1.5, roll: 0, seed: 0 };
     let entropy = 7919;
@@ -892,6 +931,7 @@ const Topography = ({
       presence: 0,
       focus: ORBIT,
       hit: null,
+      pointerHit: false,
       brushFrom: null,
       sculptLife: 0,
       burst: null,
@@ -954,7 +994,10 @@ const Topography = ({
       const above = distance => {
         const x = cam.eye[0] + d[0] * distance;
         const z = cam.eye[2] + d[2] * distance;
-        const ground = relief(state.travelX + x, state.travelZ + z, frequency, state.morph * 0.37, state.morph * 0.23);
+        const tx = state.travelX + x;
+        const tz = state.travelZ + z;
+        const ground =
+          relief(tx, tz, frequency, state.morph * 0.37, state.morph * 0.23) + peaksAt(peakData, peaks.world.length, tx, tz);
         return cam.eye[1] + d[1] * distance - ground * height * settleAt(cam, near, x, z);
       };
       let distance = NEAR;
@@ -1013,6 +1056,101 @@ const Topography = ({
       return box;
     };
 
+    // câmera de repouso (sem parallax, relevo já erguido): é nela que cada âncora de tela vira um ponto do chão
+    const restCamera = s => {
+      const pitch = Math.min((s.tilt * Math.PI) / 180, Math.PI / 2 - 1e-4);
+      const frame = orient(0, pitch);
+      const lift = s.elevation * HEIGHT * 0.18;
+      const clearance = s.elevation * HEIGHT * 1.3 + 0.9;
+      const distance = Math.max(ORBIT, (clearance - lift) / Math.sin(pitch));
+      return { ...frame, distance, eye: [-frame.f[0] * distance, lift - frame.f[1] * distance, -frame.f[2] * distance] };
+    };
+
+    const placePeaks = s => {
+      const key = `${view.width}x${view.height}|${s.tilt}|${s.elevation}|${s.anchors.map(a => `${a.x},${a.y}`).join(';')}`;
+      if (key === peaks.key) return;
+      peaks.key = key;
+      const cam = restCamera(s);
+      const near = nearRange(cam, s);
+      const top = PEAK_LEVEL * s.elevation * HEIGHT;
+      peaks.world = s.anchors.map(a => {
+        const d = rayDirection(cam, a.x * 2 - 1, 1 - a.y * 2);
+        // marcha pelo raio da âncora até encontrar a altura do topo do pico (já achatada no primeiro plano)
+        const gap = dist => {
+          const x = cam.eye[0] + d[0] * dist;
+          const z = cam.eye[2] + d[2] * dist;
+          return cam.eye[1] + d[1] * dist - top * settleAt(cam, near, x, z);
+        };
+        let lo = NEAR;
+        let hi = NEAR;
+        let found = false;
+        for (let i = 0; i < 400 && hi < FAR * 0.5; i++) {
+          hi = lo + Math.max(0.05, lo * 0.04);
+          if (gap(hi) < 0) {
+            found = true;
+            break;
+          }
+          lo = hi;
+        }
+        if (found) {
+          for (let k = 0; k < 24; k++) {
+            const mid = (lo + hi) * 0.5;
+            if (gap(mid) < 0) hi = mid;
+            else lo = mid;
+          }
+        }
+        const dist = found ? hi : cam.distance;
+        return { x: cam.eye[0] + d[0] * dist, z: cam.eye[2] + d[2] * dist };
+      });
+      peaks.lift = peaks.world.map((_, i) => peaks.lift[i] ?? 0);
+      peaks.points = peaks.world.map(() => ({ x: 0, y: 0, visible: false }));
+    };
+
+    const peakTop = (cam, near, height, i) => {
+      const w = peaks.world[i];
+      const tx = state.travelX + w.x;
+      const tz = state.travelZ + w.z;
+      const frequency = FREQUENCY / state.scale;
+      const ground = relief(tx, tz, frequency, state.morph * 0.37, state.morph * 0.23) + peaksAt(peakData, peaks.world.length, tx, tz);
+      const y = ground * height * settleAt(cam, near, w.x, w.z);
+      return { x: tx, z: tz, wx: w.x, wz: w.z, y, depth: (w.x - cam.eye[0]) * cam.f[0] + (y - cam.eye[1]) * cam.f[1] + (w.z - cam.eye[2]) * cam.f[2] };
+    };
+
+    const updatePeaks = s => {
+      placePeaks(s);
+      peakData.fill(0);
+      const frequency = FREQUENCY / state.scale;
+      peaks.world.forEach((w, i) => {
+        const tx = state.travelX + w.x;
+        const tz = state.travelZ + w.z;
+        const base = relief(tx, tz, frequency, state.morph * 0.37, state.morph * 0.23);
+        const amp = Math.max(PEAK_MIN, PEAK_LEVEL - base) + peaks.lift[i] * PEAK_LIFT * Math.max(s.mouseStrength, 0.3);
+        peakData.set([tx, tz, amp, PEAK_RADIUS * state.scale], i * 4);
+      });
+    };
+
+    const projectPeaks = (cam, near, height, reveal) => {
+      const s = settingsRef.current;
+      if (!s.onProject || !peaks.world.length) return;
+      peaks.points.forEach((point, i) => {
+        const top = peakTop(cam, near, height, i);
+        const v = [top.wx, top.y, top.wz, 1];
+        const clip = [0, 1, 2, 3].map(row => {
+          let sum = 0;
+          for (let c = 0; c < 4; c++) sum += matrix[c * 4 + row] * v[c];
+          return sum;
+        });
+        if (clip[3] <= 1e-4) {
+          point.visible = false;
+          return;
+        }
+        point.x = (clip[0] / clip[3] * 0.5 + 0.5) * view.width;
+        point.y = (0.5 - (clip[1] / clip[3]) * 0.5) * view.height;
+        point.visible = reveal > 0.35 && point.x >= 0 && point.x <= view.width && point.y >= 0 && point.y <= view.height;
+      });
+      s.onProject(peaks.points);
+    };
+
     const grid = (box, cell) => {
       const camX = Math.floor(state.travelX / cell);
       const camZ = Math.floor(state.travelZ / cell);
@@ -1065,6 +1203,8 @@ const Topography = ({
         pulseData.set([p.x, p.z, p.age * 4.2, Math.exp(-p.age * 1.1) * smoother(p.age / 0.08)], i * 4);
       });
 
+      updatePeaks(s);
+
       gl.bindVertexArray(vao);
       if (fieldProgram) {
         const width = layout.columns + 7;
@@ -1080,6 +1220,7 @@ const Topography = ({
         gl.uniform1f(f.uFrequency, FREQUENCY / state.scale);
         gl.uniform2f(f.uMorph, state.morph * 0.37, state.morph * 0.23);
         gl.uniform4fv(f.uPulses, pulseData);
+        gl.uniform4fv(f.uPeaks, peakData);
         gl.uniform2i(f.uBase, layout.k0 - 2 + layout.camX, layout.m0 - 2 + layout.camZ);
         gl.uniform1f(f.uCell, layout.cell);
         gl.uniform1f(f.uDetail, s.detail);
@@ -1099,6 +1240,7 @@ const Topography = ({
         gl.uniform1f(u.uFrequency, FREQUENCY / state.scale);
         gl.uniform2f(u.uMorph, state.morph * 0.37, state.morph * 0.23);
         gl.uniform4fv(u.uPulses, pulseData);
+        gl.uniform4fv(u.uPeaks, peakData);
         gl.uniform2i(u.uOrigin, layout.k0, layout.m0);
         gl.uniform2i(u.uCamCell, layout.camX, layout.camZ);
         gl.uniform2f(u.uCamFrac, layout.fracX, layout.fracZ);
@@ -1149,6 +1291,7 @@ const Topography = ({
           gl.uniform1f(m.uFrequency, FREQUENCY / state.scale);
           gl.uniform2f(m.uMorph, state.morph * 0.37, state.morph * 0.23);
           gl.uniform4fv(m.uPulses, pulseData);
+          gl.uniform4fv(m.uPeaks, peakData);
           gl.uniform3fv(m.uEye, cam.eye);
           gl.uniform3fv(m.uForward, cam.f);
           gl.uniform3fv(m.uNear, near);
@@ -1243,11 +1386,13 @@ const Topography = ({
         gl.disable(gl.BLEND);
       }
       for (let unit = BLOOM_LEVELS; unit >= 0; unit--) bind(unit, null);
+      projectPeaks(cam, near, height, reveal);
     };
 
     const updateSculpt = (s, dt) => {
       if (!sculpt || !sculptProgram) return false;
-      const brush = s.mouseInteraction && s.hoverEffect === 'lift' && state.presence > 0.001 ? state.hit : null;
+      const brush =
+        s.mouseInteraction && s.hoverEffect === 'lift' && state.pointerHit && state.presence > 0.001 ? state.hit : null;
       const burst = state.burst;
       if (!brush && !burst && state.sculptLife <= 0) return false;
       const from = state.brushFrom || brush;
@@ -1369,7 +1514,16 @@ const Topography = ({
       }
 
       const engaged = pointer.inside && s.mouseInteraction;
-      state.presence += ((engaged ? 1 : 0) - state.presence) * (1 - Math.exp(-dt / (engaged ? 0.18 : 0.45)));
+      const focused = s.mouseInteraction && peaks.focus !== null && peaks.focus < peaks.world.length;
+      const touching = focused || (engaged && s.pointerEffects);
+      state.presence += ((touching ? 1 : 0) - state.presence) * (1 - Math.exp(-dt / (touching ? 0.18 : 0.45)));
+      let lifting = false;
+      peaks.lift.forEach((value, i) => {
+        const goal = focused && peaks.focus === i ? 1 : 0;
+        const next = value + (goal - value) * (1 - Math.exp(-dt / 0.22));
+        peaks.lift[i] = Math.abs(goal - next) < 1e-3 ? goal : next;
+        if (peaks.lift[i] !== goal) lifting = true;
+      });
 
       const nx = (pointer.x / view.width) * 2 - 1;
       const ny = 1 - (pointer.y / view.height) * 2;
@@ -1382,7 +1536,12 @@ const Topography = ({
       state.pitch += state.pitchVelocity * dt;
 
       const cam = camera();
-      if (engaged) {
+      if (focused) {
+        state.pointerHit = false;
+        state.hit = peakTop(cam, nearRange(cam, s), state.elevation * HEIGHT * state.rise, peaks.focus);
+        state.brushFrom = null;
+      } else if (engaged && s.pointerEffects) {
+        state.pointerHit = true;
         state.hit = pick(cam, s, nx, ny);
         if (state.hit && state.brushFrom) {
           const jump = Math.hypot(state.hit.x - state.brushFrom.x, state.hit.z - state.brushFrom.z);
@@ -1390,6 +1549,7 @@ const Topography = ({
         }
       } else if (state.presence < 0.002) {
         state.hit = null;
+        state.pointerHit = false;
         state.brushFrom = null;
       }
 
@@ -1429,6 +1589,7 @@ const Topography = ({
         pulses.length > 0 ||
         sculpting ||
         settling ||
+        lifting ||
         (state.presence > 0.001 && state.presence < 0.999);
       quiet = busy ? 0 : quiet + dt;
       if (quiet < 0.5) raf = requestAnimationFrame(frame);
@@ -1472,7 +1633,7 @@ const Topography = ({
         glitch.until = state.clock + 0.16;
         glitch.roll = 0;
       }
-      if (!s.mouseInteraction || (s.clickEffect !== 'pulse' && s.clickEffect !== 'peak')) return;
+      if (!s.mouseInteraction || !s.pointerEffects || (s.clickEffect !== 'pulse' && s.clickEffect !== 'peak')) return;
       const hit = pick(camera(), s, (x / view.width) * 2 - 1, 1 - (y / view.height) * 2);
       if (!hit) return;
       if (s.clickEffect === 'peak' && sculpt) {
@@ -1550,10 +1711,33 @@ const Topography = ({
       release();
     };
 
+    const control = {
+      focus: index => {
+        peaks.focus = Number.isInteger(index) ? index : null;
+        wake();
+      },
+      pulse: index => {
+        const s = settingsRef.current;
+        if (!Number.isInteger(index) || index < 0 || index >= peaks.world.length) return;
+        const w = peaks.world[index];
+        const x = state.travelX + w.x;
+        const z = state.travelZ + w.z;
+        if (s.clickEffect === 'peak' && sculpt) state.burst = { x, z, age: 0 };
+        else if (s.clickEffect === 'pulse') {
+          if (pulses.length >= MAX_PULSES) pulses.shift();
+          pulses.push({ x, z, age: 0 });
+        }
+        wake();
+      }
+    };
+    const controlTarget = settingsRef.current.controlRef;
+    if (controlTarget) controlTarget.current = control;
+
     resize();
     wakeRef.current = wake;
 
     return () => {
+      if (controlTarget && controlTarget.current === control) controlTarget.current = null;
       dispose();
       const free = () => {
         releaseRef.current = 0;

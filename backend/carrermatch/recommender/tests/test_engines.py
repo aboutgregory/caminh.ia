@@ -177,12 +177,13 @@ class TestKnowledgeGraph:
 # ---------------------------------------------------------------- pipeline híbrido
 class TestHybridPipeline:
     async def test_samuel_medina_sprint1_gate(self, pipeline):
-        """Gate do sprint 1: 6–21 caminhos e ao menos 6 com confidence > 0.5."""
+        """Gate do sprint 1 (teto de 12 na v1): ao menos 6 com confidence > 0.5."""
         paths = pipeline.recommend(pipeline.build_profile(SAMUEL_MEDINA))
         assert MIN_PATHS <= len(paths) <= MAX_PATHS
         assert sum(p.confidence_score > 0.5 for p in paths) >= 6
-        # combinações não óbvias que o caso Samuel validou no beta
-        assert {"consultor_performance_vendas", "growth_longevidade"} <= set(slugs(paths))
+        # combinação não óbvia que o caso Samuel validou no beta (growth_longevidade fica
+        # entre 13 e 21 desde que a v1 passou a mostrar no máximo 12)
+        assert "consultor_performance_vendas" in set(slugs(paths))
 
     async def test_samuel_top5_are_multi_experience(self, pipeline):
         paths = pipeline.recommend(pipeline.build_profile(SAMUEL_MEDINA))
@@ -259,7 +260,7 @@ class TestHybridPipeline:
             tiny.recommend(tiny.build_profile(("growth", "vendas", "growth e vendas")))
         assert exc.value.found < MIN_PATHS
 
-    async def test_rn04_never_more_than_21(self, pipeline):
+    async def test_rn04_never_more_than_max(self, pipeline):
         broad = (
             "growth, vendas, automação, dados, programação e liderança de equipe",
             "terapia, treino, nutrição, saúde mental e performance",

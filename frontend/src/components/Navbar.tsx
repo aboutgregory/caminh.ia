@@ -1,11 +1,15 @@
 import { User } from "lucide-react";
 import { BrandLogo } from "./layout/BrandLogo";
+import { ThemeToggle } from "./layout/ThemeToggle";
+import type { Theme } from "../hooks/useTheme";
 
 interface NavbarProps {
   userEmail?: string | null;
   onOpenAuth: () => void;
   onOpenAccount: () => void;
   onReset: () => void;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
 }
 
 const LINKS = [
@@ -14,7 +18,7 @@ const LINKS = [
   { href: "#navegador", label: "navegador" },
 ];
 
-export const Navbar: React.FC<NavbarProps> = ({ userEmail, onOpenAuth, onOpenAccount, onReset }) => {
+export const Navbar: React.FC<NavbarProps> = ({ userEmail, onOpenAuth, onOpenAccount, onReset, theme, onThemeChange }) => {
   return (
     <header
       className="sticky top-0 z-40 w-full border-b border-ui-line bg-ui-glass backdrop-blur-[14px] backdrop-saturate-150"
@@ -45,7 +49,8 @@ export const Navbar: React.FC<NavbarProps> = ({ userEmail, onOpenAuth, onOpenAcc
           ))}
         </nav>
 
-        <div className="flex items-center gap-2.5 justify-self-end">
+        <div className="flex items-center gap-2 justify-self-end sm:gap-2.5">
+          <ThemeToggle theme={theme} onThemeChange={onThemeChange} className="hidden sm:inline-flex" />
           {userEmail ? (
             <button type="button" onClick={onOpenAccount} className="ui-btn ui-btn--g ui-btn--sm normal-case">
               <User className="h-4 w-4" aria-hidden />

@@ -14,7 +14,7 @@ interface DescriptionDialogProps {
 }
 
 /**
- * Descrição de uma carreira: prévia de 300 caracteres para todos que podem abrir;
+ * Descrição de uma carreira: prévia de 140 caracteres para todos que podem abrir;
  * texto completo só com login + plano Terra Fértil ativo.
  */
 export const DescriptionDialog: React.FC<DescriptionDialogProps> = ({

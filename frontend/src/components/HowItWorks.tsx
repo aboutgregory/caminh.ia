@@ -15,7 +15,7 @@ const STEPS: Step[] = [
   {
     n: "02",
     title: "seus caminhos",
-    text: "O caminh.ia combina tudo e mostra de 6 a 21 caminhos de carreira, com relevância no mercado e as habilidades de cada um.",
+    text: "O caminh.ia combina tudo e mostra de 6 a 12 caminhos de carreira, com relevância no mercado e as habilidades de cada um.",
     tag: "3 grátis · todos para membros",
   },
   {

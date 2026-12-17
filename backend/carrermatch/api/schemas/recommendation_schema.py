@@ -60,7 +60,7 @@ class RecommendationResponse(BaseModel):
     model_version: str
     generated_in_ms: int
     saved: bool = Field(description="experiências e caminhos foram salvos na conta (RN-07)")
-    paths: list[CareerPathOut] = Field(min_length=6, max_length=21)  # RN-03
+    paths: list[CareerPathOut] = Field(min_length=6, max_length=12)  # RN-03 (v1: até 12)
 
 
 ClientEventType = Literal[

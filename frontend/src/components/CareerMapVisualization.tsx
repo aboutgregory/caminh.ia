@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lock, X } from "lucide-react";
 import Topography from "./topography/Topography";
+import type { TopographyControl, TopographyPoint } from "./topography/Topography";
 import type { CareerPath } from "../types";
 import type { Theme } from "../hooks/useTheme";
 import { canPreview } from "../lib/access";
@@ -38,6 +39,8 @@ const TOPOGRAPHY_PRESET = {
   parallax: 0.8,
   majorLines: true,
   mouseInteraction: true,
+  // hover e clique só nos caminhos (pedido do Gregory, 17/12): o relevo solto não reage ao mouse
+  pointerEffects: false,
   intro: true,
   hoverEffect: "lift",
   clickEffect: "pulse",
@@ -47,19 +50,34 @@ const TOPOGRAPHY_PRESET = {
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
 
 /**
- * Espalha os pontos pelo "oceano" de forma estável (mesma ordem, mesma posição).
+ * Onde cada pico fica na tela (em %), de forma estável (mesma ordem, mesma posição).
  * Cada carreira ganha uma coluna própria (embaralhada) e colunas vizinhas alternam
- * entre duas faixas de altura, para os pontos não se sobreporem no celular.
+ * entre faixas de altura (3 no celular, 2 no resto), para os pontos não se sobreporem.
  */
-function beaconPositions(count: number) {
+function beaconPositions(count: number, rows: number) {
   const stride = [5, 3, 7, 1].find((k) => gcd(k, count) === 1) ?? 1;
+  const bands = rows === 3 ? [22, 42, 62] : [26, 48];
   return Array.from({ length: count }, (_, i) => {
     const slot = (i * stride) % count;
     const x = 8 + ((slot + 0.5) / count) * 84;
-    const jitter = ((i * 0.381966 + 0.29) % 1) * 10;
-    const y = (slot % 2 === 0 ? 46 : 68) + jitter;
+    const jitter = ((i * 0.381966 + 0.29) % 1) * (rows === 3 ? 6 : 10);
+    const y = bands[slot % bands.length] + jitter;
     return { x, y };
   });
+}
+
+const NARROW = "(max-width: 640px)";
+
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia?.(NARROW).matches ?? false);
+  useEffect(() => {
+    const media = window.matchMedia?.(NARROW);
+    if (!media) return;
+    const onChange = () => setNarrow(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return narrow;
 }
 
 export const CareerMapVisualization: React.FC<CareerMapVisualizationProps> = ({
@@ -69,8 +87,28 @@ export const CareerMapVisualization: React.FC<CareerMapVisualizationProps> = ({
   onOpenDescription,
 }) => {
   const [active, setActive] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const positions = useMemo(() => beaconPositions(paths.length), [paths.length]);
+  const control = useRef<TopographyControl | null>(null);
+  const beacons = useRef<(HTMLLIElement | null)[]>([]);
+  const narrow = useNarrow();
+  const positions = useMemo(() => beaconPositions(paths.length, narrow ? 3 : 2), [paths.length, narrow]);
+  const anchors = useMemo(() => positions.map(({ x, y }) => ({ x: x / 100, y: y / 100 })), [positions]);
+
+  // cada caminho fica no topo do seu pico: a topografia projeta o pico e o ponto segue (sem re-render)
+  const handleProject = useCallback((points: readonly TopographyPoint[]) => {
+    points.forEach((point, i) => {
+      const el = beacons.current[i];
+      if (!el) return;
+      el.style.transform = `translate3d(${point.x}px, ${point.y}px, 0)`;
+      el.style.opacity = point.visible ? "1" : "0";
+    });
+  }, []);
+
+  // hover no caminho = hover no relevo daquele pico; o pico aberto continua erguido
+  useEffect(() => {
+    control.current?.focus(hovered ?? active);
+  }, [hovered, active]);
 
   useEffect(() => {
     if (active === null) return;
@@ -102,32 +140,48 @@ export const CareerMapVisualization: React.FC<CareerMapVisualizationProps> = ({
             {...TOPOGRAPHY_PRESET}
             color={theme === "dark" ? "#7b5494" : "#3a246a"}
             lightMode={theme === "light"}
+            anchors={anchors}
+            onProject={handleProject}
+            controlRef={control}
           />
 
-          {/* pontos de carreira: hastes verticais saindo do relevo, como boias no oceano */}
+          {/* pontos de carreira: cada um no topo de um pico do relevo */}
           <ol className="pointer-events-none absolute inset-0" aria-label="Carreiras combinadas no mapa">
             {paths.map((path, i) => {
-              const { x, y } = positions[i];
               const open = canPreview(i, isLoggedIn);
-              const stem = 44 + Math.max(1, Math.min(5, path.relevance)) * 12;
+              const stem = 14 + Math.max(1, Math.min(5, path.relevance)) * 4;
               const isActive = active === i;
               return (
-                <li key={path.id} className="absolute" style={{ left: `${x}%`, top: `${y}%` }}>
+                <li
+                  key={path.id}
+                  ref={(el) => {
+                    beacons.current[i] = el;
+                  }}
+                  // escondido até a topografia projetar o pico (primeiro quadro)
+                  className="absolute left-0 top-0 opacity-0 transition-opacity duration-300"
+                >
                   <span
                     aria-hidden
-                    className="absolute left-1/2 top-0 h-3 w-8 -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-ui-accent/60 motion-safe:animate-pulse"
+                    className="absolute left-0 top-0 h-3 w-8 -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-ui-accent/70 motion-safe:animate-pulse"
                   />
                   <span
                     aria-hidden
-                    className="absolute bottom-0 left-1/2 w-[2px] -translate-x-1/2 bg-gradient-to-t from-transparent to-ui-accent"
+                    className="absolute bottom-0 left-0 w-[2px] -translate-x-1/2 bg-gradient-to-t from-ui-accent/30 to-ui-accent"
                     style={{ height: stem }}
                   />
                   <button
                     type="button"
-                    onClick={() => setActive(isActive ? null : i)}
+                    onPointerEnter={() => setHovered(i)}
+                    onPointerLeave={() => setHovered((h) => (h === i ? null : h))}
+                    onFocus={() => setHovered(i)}
+                    onBlur={() => setHovered((h) => (h === i ? null : h))}
+                    onClick={() => {
+                      if (!isActive) control.current?.pulse(i);
+                      setActive(isActive ? null : i);
+                    }}
                     aria-expanded={isActive}
                     aria-label={`carreira ${i + 1}: ${path.title}${open ? "" : " (entre para ver a descrição)"}`}
-                    className={`pointer-events-auto absolute left-1/2 grid h-11 w-11 -translate-x-1/2 place-items-center rounded-full border-2 font-data text-sm font-extrabold shadow-[0_0_24px_rgba(180,141,218,0.55)] transition-transform hover:scale-110 ${
+                    className={`pointer-events-auto absolute left-0 grid h-11 w-11 -translate-x-1/2 place-items-center rounded-full border-2 font-data text-sm font-extrabold shadow-[0_0_24px_rgba(180,141,218,0.55)] transition-transform hover:scale-110 ${
                       isActive
                         ? "scale-110 border-ui-accent bg-ui-accent text-ui-bg"
                         : "border-ui-accent bg-ui-bg text-ui-accent"
@@ -184,7 +238,7 @@ export const CareerMapVisualization: React.FC<CareerMapVisualizationProps> = ({
         </div>
         <p className="mt-3 text-[13px] text-ui-text3">
           {isLoggedIn
-            ? "toque nos pontos para ver cada carreira · clique no relevo para mandar um pulso de luz"
+            ? "passe o mouse ou toque em um pico para ver cada carreira"
             : "sem login, você vê a descrição das 3 primeiras · entre para ver as outras"}
         </p>
       </div>

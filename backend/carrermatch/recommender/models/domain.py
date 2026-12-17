@@ -15,7 +15,7 @@ from uuid import UUID
 
 # RN-03 / RN-04 / RN-05
 MIN_PATHS = 6
-MAX_PATHS = 21
+MAX_PATHS = 12  # v1 de validação: decisão do Gregory (17/12/2026), era 21
 # RN-01 / RN-02
 MIN_EXPERIENCES = 3
 MAX_EXPERIENCES = 5

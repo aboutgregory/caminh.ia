@@ -142,6 +142,8 @@ function MainApp() {
         }}
         onOpenAccount={() => setIsAccountOpen(true)}
         onReset={handleReset}
+        theme={theme}
+        onThemeChange={setTheme}
       />
 
       <main className="flex-1">

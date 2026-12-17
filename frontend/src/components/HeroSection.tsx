@@ -4,6 +4,9 @@ import { ArrowDown, ArrowRight, Plus, X } from "lucide-react";
 interface HeroSectionProps {
   onSubmit: (experiences: string[], riskTolerance: number) => void;
   isLoading: boolean;
+  /** experiências que vieram do formulário do Klubs (Terra Fértil), já preenchidas */
+  initialExperiences?: string[];
+  initialRiskTolerance?: number;
 }
 
 const MIN_EXPERIENCES = 3;
@@ -32,9 +35,17 @@ const APPETITES = [
   { value: 0.8, label: "explorador", hint: "cargos de fronteira" },
 ] as const;
 
-export const HeroSection: React.FC<HeroSectionProps> = ({ onSubmit, isLoading }) => {
-  const [experiences, setExperiences] = useState<string[]>(["", "", ""]);
-  const [riskTolerance, setRiskTolerance] = useState<number>(0.5);
+export const HeroSection: React.FC<HeroSectionProps> = ({
+  onSubmit,
+  isLoading,
+  initialExperiences,
+  initialRiskTolerance,
+}) => {
+  const [experiences, setExperiences] = useState<string[]>(() => {
+    const vindas = (initialExperiences ?? []).slice(0, MAX_EXPERIENCES);
+    return vindas.length >= MIN_EXPERIENCES ? vindas : [...vindas, "", "", ""].slice(0, MIN_EXPERIENCES);
+  });
+  const [riskTolerance, setRiskTolerance] = useState<number>(initialRiskTolerance ?? 0.5);
   const fieldId = useId();
 
   const validCount = experiences.filter((e) => e.trim().length >= MIN_CHARS).length;

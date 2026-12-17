@@ -7,6 +7,8 @@ interface AuthModalProps {
   onClose: () => void;
   onSuccess?: () => void;
   reasonMessage?: string;
+  /** e-mail do membro logado no Klubs: só preenche o campo; o acesso continua pelo código */
+  initialEmail?: string;
 }
 
 /**
@@ -33,9 +35,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   onSuccess,
   reasonMessage = "Entre com o e-mail do seu cadastro na Terra Fértil.",
+  initialEmail,
 }) => {
-  const [email, setEmail] = useState("");
-  const [hasAccount, setHasAccount] = useState(false);
+  const [email, setEmail] = useState(initialEmail ?? "");
+  // veio logado do Klubs, então já tem cadastro na Terra Fértil
+  const [hasAccount, setHasAccount] = useState(Boolean(initialEmail));
   const [race, setRace] = useState<Race | "">("");
   const [lgpd, setLgpd] = useState(false);
   const [code, setCode] = useState("");

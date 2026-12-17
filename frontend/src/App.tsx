@@ -17,6 +17,7 @@ import { useTrackEvent } from "./hooks/useTrackEvent";
 import { useMembership } from "./hooks/useMembership";
 import { canPreview } from "./lib/access";
 import { supabase } from "./lib/supabase";
+import { clearDraft, loadKlubsDraft, type KlubsDraft } from "./lib/klubsDraft";
 import type { CareerPath, RecommendationResponse } from "./types";
 import { AlertCircle, RotateCcw } from "lucide-react";
 
@@ -42,6 +43,11 @@ function MainApp() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [authReason, setAuthReason] = useState<string | undefined>();
+  // veio do formulário do Klubs: experiências já preenchidas e o mapa gerado sem novo clique
+  const [klubsDraft, setKlubsDraft] = useState<KlubsDraft | null>(null);
+  const [klubsDraftError, setKlubsDraftError] = useState<string | null>(null);
+  const [pendingKlubsRun, setPendingKlubsRun] = useState(false);
+  const [sessionChecked, setSessionChecked] = useState(false);
 
   const mapRef = useRef<HTMLDivElement>(null);
   const { track } = useTrackEvent();
@@ -82,6 +88,7 @@ function MainApp() {
       if (session?.user) {
         setUser({ email: session.user.email, id: session.user.id });
       }
+      setSessionChecked(true);
     });
 
     const {
@@ -96,6 +103,42 @@ function MainApp() {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // ?r=<id> vindo do Klubs: lê o rascunho uma vez e tira o id da URL
+  useEffect(() => {
+    let vivo = true;
+    loadKlubsDraft().then((r) => {
+      if (!vivo || !r) return;
+      if ("error" in r) {
+        setKlubsDraftError(r.error);
+        return;
+      }
+      setKlubsDraft(r.draft);
+      setPendingKlubsRun(true);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  // gera o mapa assim que houver consentimento (o banner LGPD continua obrigatório)
+  useEffect(() => {
+    if (!pendingKlubsRun || !klubsDraft) return;
+    if (consent === null) {
+      setConsentAttention((n) => n + 1);
+      return;
+    }
+    setPendingKlubsRun(false);
+    handleGenerate(klubsDraft.experiences, klubsDraft.riskTolerance);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingKlubsRun, klubsDraft, consent]);
+
+  // quem veio logado do Klubs e ainda não tem sessão aqui: abre o login já com o e-mail do Klubs
+  useEffect(() => {
+    if (!klubsDraft || !sessionChecked || user) return;
+    setAuthReason("Você veio da Terra Fértil. Confirme o seu e-mail para salvar e ver todos os caminhos.");
+    setIsAuthOpen(true);
+  }, [klubsDraft, sessionChecked, user]);
 
   const handleGenerate = (experiences: string[], riskTolerance: number) => {
     if (consent === null) {
@@ -129,6 +172,7 @@ function MainApp() {
 
   const handleReset = () => {
     setRecommendations(null);
+    clearDraft();
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -147,7 +191,22 @@ function MainApp() {
       />
 
       <main className="flex-1">
-        <HeroSection onSubmit={handleGenerate} isLoading={isPending} />
+        <HeroSection
+          key={klubsDraft ? "klubs" : "vazio"}
+          onSubmit={handleGenerate}
+          isLoading={isPending}
+          initialExperiences={klubsDraft?.experiences}
+          initialRiskTolerance={klubsDraft?.riskTolerance}
+        />
+
+        {klubsDraftError && (
+          <div className="max-w-3xl mx-auto px-4 mb-8">
+            <div role="alert" className="p-4 rounded-[20px] bg-ui-surface border border-danger/50 text-ui-text text-sm flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-danger shrink-0 mt-0.5" aria-hidden />
+              <span className="font-semibold">{klubsDraftError}</span>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="max-w-3xl mx-auto px-4 mb-8">
@@ -221,6 +280,8 @@ function MainApp() {
       />
 
       <AuthModal
+        key={klubsDraft?.email ?? "sem-email"}
+        initialEmail={klubsDraft?.email ?? undefined}
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
         reasonMessage={authReason}

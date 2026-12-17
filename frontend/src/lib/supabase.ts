@@ -7,7 +7,7 @@ import { createClient } from "@supabase/supabase-js";
  * URL e chave publicável são públicas por natureza; nenhum segredo vem para o navegador.
  */
 const env = import.meta.env;
-const supabaseUrl =
+export const supabaseUrl =
   env.VITE_TF_SUPABASE_URL || env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || "https://dummy-project.supabase.co";
 const supabaseAnonKey =
   env.VITE_TF_SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "dummy-anon-key";

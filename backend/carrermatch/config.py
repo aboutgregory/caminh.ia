@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     rate_limit_mentor_search: str = "20/minute"
     rate_limit_mentor_requests: str = "5/hour;20/day"   # anti-spam no formulário de mentoria (seg. v2 risco #8)
     rate_limit_account: str = "10/hour"
+    rate_limit_navigator: str = "20/minute;100/hour"
 
     # Supabase Auth — só autenticação (o banco é PostgreSQL próprio)
     supabase_url: str | None = None                 # habilita JWKS (chaves assimétricas ES256/RS256)

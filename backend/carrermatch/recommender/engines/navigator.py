@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from carrermatch.recommender.models.domain import CareerTransition, Role, Skill
+from carrermatch.recommender.repositories.recommender_repo import RecommenderRepository
 
 # lacuna = importância do cargo − domínio da pessoa; abaixo disso a habilidade conta como atendida
 GAP_THRESHOLD = 0.2
@@ -111,6 +112,7 @@ class NavigatorEngine:
         transitions: Sequence[CareerTransition],
     ) -> None:
         self._roles = {r.id: r for r in roles}
+        self._by_slug = {r.slug: r for r in roles}
         self._skills = {s.id: s for s in skills}
         self._into: dict[int, list[CareerTransition]] = {}
         for t in transitions:
@@ -118,6 +120,13 @@ class NavigatorEngine:
 
     def role(self, role_id: int) -> Role | None:
         return self._roles.get(role_id)
+
+    def role_by_slug(self, slug: str) -> Role | None:
+        return self._by_slug.get(slug)
+
+    @classmethod
+    async def from_repository(cls, repo: RecommenderRepository) -> NavigatorEngine:
+        return cls(await repo.list_roles(), await repo.list_skills(), await repo.list_transitions())
 
     # ------------------------------------------------------------------ análise
     def gaps(self, target: Role, have: Mapping[int, float]) -> tuple[list[tuple[int, float]], list[int]]:

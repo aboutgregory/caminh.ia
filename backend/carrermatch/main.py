@@ -15,11 +15,12 @@ from fastapi.responses import JSONResponse
 from carrermatch.api.deps import AppServices
 from carrermatch.api.errors import install_error_handling
 from carrermatch.api.rate_limit import SlidingWindowLimiter
-from carrermatch.api.routes import events, mentors, recommendations, users
+from carrermatch.api.routes import events, mentors, navigator, recommendations, users
 from carrermatch.config import get_settings
 from carrermatch.db.seeds.loader import seed_repository
 from carrermatch.recommender.engines.hybrid import HybridPipeline
 from carrermatch.recommender.engines.mentor_matcher import MentorMatcher
+from carrermatch.recommender.engines.navigator import NavigatorEngine
 from carrermatch.recommender.repositories.account_repo import PostgresAccountRepository
 from carrermatch.recommender.repositories.recommender_repo import PostgresRecommenderRepository
 from carrermatch.recommender.repositories.write_repo import (
@@ -80,9 +81,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 async def build_services(pool: asyncpg.Pool | None, claude_client: anthropic.AsyncAnthropic | None) -> AppServices:
     settings = get_settings()
     pipeline: HybridPipeline | None = None
+    navigator: NavigatorEngine | None = None
     if pool is not None:
         try:
             pipeline = await HybridPipeline.from_repository(PostgresRecommenderRepository(pool))
+            navigator = await NavigatorEngine.from_repository(PostgresRecommenderRepository(pool))
             if not pipeline.skill_names:
                 log.warning("vocabulário vazio no banco (seed não aplicado?)")
                 pipeline = None
@@ -92,6 +95,7 @@ async def build_services(pool: asyncpg.Pool | None, claude_client: anthropic.Asy
         # desenvolvimento sem banco: usa o seed curado em memória
         log.warning("usando vocabulário do seed em memória (desenvolvimento)")
         pipeline = await HybridPipeline.from_repository(seed_repository())
+        navigator = await NavigatorEngine.from_repository(seed_repository())
 
     claude = None
     if pipeline is not None:
@@ -105,6 +109,7 @@ async def build_services(pool: asyncpg.Pool | None, claude_client: anthropic.Asy
         )
     return AppServices(
         pipeline=pipeline,
+        navigator=navigator if pipeline is not None else None,
         claude=claude,
         events=BehavioralEventCollector(PostgresEventRepository(pool) if pool else InMemoryEventRepository()),
         store=PostgresRecommendationStore(pool) if pool else None,
@@ -152,11 +157,13 @@ def create_app() -> FastAPI:
         "mentor_search": SlidingWindowLimiter(settings.rate_limit_mentor_search),
         "mentor_requests": SlidingWindowLimiter(settings.rate_limit_mentor_requests),
         "account": SlidingWindowLimiter(settings.rate_limit_account),
+        "navigator": SlidingWindowLimiter(settings.rate_limit_navigator),
     }
     app.include_router(recommendations.router)
     app.include_router(events.router)
     app.include_router(mentors.router)
     app.include_router(users.router)
+    app.include_router(navigator.router)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

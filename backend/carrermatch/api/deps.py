@@ -8,6 +8,7 @@ from fastapi import HTTPException, Request, status
 
 from carrermatch.recommender.engines.hybrid import HybridPipeline
 from carrermatch.recommender.engines.mentor_matcher import MentorMatcher
+from carrermatch.recommender.engines.navigator import NavigatorEngine
 from carrermatch.recommender.repositories.account_repo import AccountStore
 from carrermatch.recommender.repositories.write_repo import RecommendationStore
 from carrermatch.recommender.services.account_services import (
@@ -31,6 +32,7 @@ class AppServices:
     mentor_matcher: MentorMatcher = field(default_factory=lambda: MentorMatcher({}))
     auth_admin: AuthAdmin = field(default_factory=NullAuthAdmin)
     notifier: MentorNotifier = field(default_factory=LoggingNotifier)
+    navigator: NavigatorEngine | None = None
 
 
 def get_services(request: Request) -> AppServices:

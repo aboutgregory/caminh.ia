@@ -5,13 +5,15 @@ interface ResultsSectionProps {
   paths: CareerPath[];
   onOpenDescription: (path: CareerPath, index: number) => void;
   onOpenMentors: (path: CareerPath) => void;
+  onOpenNavigator: (path: CareerPath) => void;
 }
 
-/** Lista das carreiras combinadas: título, prévia de 140 caracteres (para todos), "ver descrição" e "encontrar mentor-griot". */
+/** Lista das carreiras combinadas: título, prévia de 140 caracteres (para todos), "ver descrição", "encontrar mentor-griot" e "traçar rota no navegador". */
 export const ResultsSection: React.FC<ResultsSectionProps> = ({
   paths,
   onOpenDescription,
   onOpenMentors,
+  onOpenNavigator,
 }) => (
   <section aria-labelledby="lista-titulo" className="px-4 py-16 md:px-10">
     <div className="mx-auto max-w-[1200px]">
@@ -36,8 +38,11 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                 >
                   ver descrição
                 </button>
-                <button type="button" onClick={() => onOpenMentors(path)} className="ui-btn ui-btn--p ui-btn--sm w-full">
+                <button type="button" onClick={() => onOpenMentors(path)} className="ui-btn ui-btn--g ui-btn--sm w-full">
                   encontrar mentor-griot
+                </button>
+                <button type="button" onClick={() => onOpenNavigator(path)} className="ui-btn ui-btn--p ui-btn--sm w-full">
+                  traçar rota no navegador
                 </button>
               </div>
             </li>

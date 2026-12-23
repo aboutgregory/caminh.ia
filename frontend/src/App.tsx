@@ -15,6 +15,8 @@ import { ConsentBanner, loadConsent, type ConsentDecision } from "./components/C
 import { useRecommendations } from "./hooks/useRecommendations";
 import { useTrackEvent } from "./hooks/useTrackEvent";
 import { useMembership } from "./hooks/useMembership";
+import { NavigatorSection } from "./components/navigator/NavigatorSection";
+import { SharedRoutePage } from "./components/navigator/SharedRoutePage";
 import { supabase } from "./lib/supabase";
 import type { CareerPath, RecommendationResponse } from "./types";
 import { AlertCircle, RotateCcw } from "lucide-react";
@@ -38,6 +40,9 @@ function MainApp() {
   const [submittedExperiences, setSubmittedExperiences] = useState<string[]>([]);
   const [description, setDescription] = useState<{ path: CareerPath; index: number } | null>(null);
   const [mentorPath, setMentorPath] = useState<CareerPath | null>(null);
+  const [navigatorTarget, setNavigatorTarget] = useState<{ slug: string; title: string } | null>(null);
+  // link público de rota: /caminho/rota/<código>
+  const sharedCode = window.location.pathname.match(/\/rota\/([A-Za-z0-9_-]{16,32})\/?$/)?.[1] ?? null;
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [authReason, setAuthReason] = useState<string | undefined>();
@@ -50,6 +55,11 @@ function MainApp() {
   const requireLogin = (reason: string) => {
     setAuthReason(reason);
     setIsAuthOpen(true);
+  };
+
+  const handleOpenNavigator = (path: CareerPath) => {
+    setNavigatorTarget({ slug: path.role_slug, title: path.title });
+    setTimeout(() => document.getElementById("rota-navegador")?.scrollIntoView({ behavior: "smooth" }), 150);
   };
 
   const handleOpenMentors = (path: CareerPath) => {
@@ -124,6 +134,7 @@ function MainApp() {
 
   const handleReset = () => {
     setRecommendations(null);
+    setNavigatorTarget(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -141,6 +152,11 @@ function MainApp() {
         onThemeChange={setTheme}
       />
 
+      {sharedCode ? (
+        <main className="flex-1">
+          <SharedRoutePage code={sharedCode} />
+        </main>
+      ) : (
       <main className="flex-1">
         <HeroSection onSubmit={handleGenerate} isLoading={isPending} />
 
@@ -178,6 +194,7 @@ function MainApp() {
               paths={recommendations.paths}
               onOpenDescription={handleOpenDescription}
               onOpenMentors={handleOpenMentors}
+              onOpenNavigator={handleOpenNavigator}
             />
 
             <div className="text-center">
@@ -188,8 +205,20 @@ function MainApp() {
             </div>
           </div>
         )}
+        {(navigatorTarget || user) && (
+          <div className="border-t border-ui-line">
+            <NavigatorSection
+              target={navigatorTarget}
+              experiences={submittedExperiences}
+              userId={user?.id}
+              membership={membership}
+              onRequireLogin={requireLogin}
+            />
+          </div>
+        )}
         <HowItWorks />
       </main>
+      )}
 
       <SiteFooter theme={theme} onThemeChange={setTheme} />
 

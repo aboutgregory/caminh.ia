@@ -10,6 +10,7 @@ from carrermatch.recommender.engines.hybrid import HybridPipeline
 from carrermatch.recommender.engines.mentor_matcher import MentorMatcher
 from carrermatch.recommender.engines.navigator import NavigatorEngine
 from carrermatch.recommender.repositories.account_repo import AccountStore
+from carrermatch.recommender.repositories.navigator_repo import NavigatorStore
 from carrermatch.recommender.repositories.write_repo import RecommendationStore
 from carrermatch.recommender.services.account_services import (
     AuthAdmin,
@@ -33,6 +34,7 @@ class AppServices:
     auth_admin: AuthAdmin = field(default_factory=NullAuthAdmin)
     notifier: MentorNotifier = field(default_factory=LoggingNotifier)
     navigator: NavigatorEngine | None = None
+    navigator_store: NavigatorStore | None = None   # None = sem banco: navegador só em prévia
 
 
 def get_services(request: Request) -> AppServices:

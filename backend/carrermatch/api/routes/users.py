@@ -59,6 +59,7 @@ async def export_my_data(
     if data is None:
         # login feito, mas nada salvo: a resposta honesta é "não guardamos nada seu"
         data = {"conta": None, "experiencias": [], "recomendacoes": [], "mentorias": [], "eventos": []}
+    data["navegador"] = await services.navigator_store.export(user.id) if services.navigator_store else []
     await accounts.audit("data_exported", {"vazio": data["conta"] is None})
     return JSONResponse(
         jsonable_encoder(data),

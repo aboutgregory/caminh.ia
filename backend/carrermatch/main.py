@@ -22,6 +22,7 @@ from carrermatch.recommender.engines.hybrid import HybridPipeline
 from carrermatch.recommender.engines.mentor_matcher import MentorMatcher
 from carrermatch.recommender.engines.navigator import NavigatorEngine
 from carrermatch.recommender.repositories.account_repo import PostgresAccountRepository
+from carrermatch.recommender.repositories.navigator_repo import PostgresNavigatorStore
 from carrermatch.recommender.repositories.recommender_repo import PostgresRecommenderRepository
 from carrermatch.recommender.repositories.write_repo import (
     InMemoryEventRepository,
@@ -110,6 +111,7 @@ async def build_services(pool: asyncpg.Pool | None, claude_client: anthropic.Asy
     return AppServices(
         pipeline=pipeline,
         navigator=navigator if pipeline is not None else None,
+        navigator_store=PostgresNavigatorStore(pool) if pool else None,
         claude=claude,
         events=BehavioralEventCollector(PostgresEventRepository(pool) if pool else InMemoryEventRepository()),
         store=PostgresRecommendationStore(pool) if pool else None,

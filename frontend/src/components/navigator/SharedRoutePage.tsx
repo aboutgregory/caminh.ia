@@ -48,9 +48,15 @@ export const SharedRoutePage: React.FC<{ code: string }> = ({ code }) => {
             />
             {selected && (
               <article className="rounded-[20px] border border-ui-line bg-ui-soft p-5" aria-live="polite">
-                <p className="text-xs font-semibold text-ui-text3">{KIND_META[selected.kind].label}</p>
+                <p className="text-xs font-semibold text-ui-text3">{selected.track ? `trilha: ${selected.track}` : KIND_META[selected.kind].label}</p>
                 <h2 className="mt-1 text-lg font-extrabold text-ui-text">{selected.title}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-ui-text2">{selected.detail}</p>
+                {selected.url ? (
+                  <a href={selected.url} target="_blank" rel="noopener noreferrer" className="ui-btn ui-btn--p ui-btn--sm mt-3">
+                    {selected.detail}
+                  </a>
+                ) : (
+                  <p className="mt-2 text-sm leading-relaxed text-ui-text2">{selected.detail}</p>
+                )}
               </article>
             )}
             <RouteTracker route={route} />

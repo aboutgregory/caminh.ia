@@ -26,8 +26,39 @@ HOURS_PER_FULL_GAP = 160
 HOURS_FIXED = {"comunidade": 4, "griot": 12, "oportunidade": 40, "marco": 0}
 HOURS_PER_WEEK = (5, 10, 20)
 DEFAULT_HOURS_PER_WEEK = 10
-# categorias do vocabulário que viram "trilha" (conteúdo estruturado); as outras viram "competência"
-TRACK_CATEGORIES = frozenset({"technical", "domain", "creative"})
+# soft e power skills (categoria "human") viram "desenvolva …"; hard skills viram um módulo de uma das
+# trilhas da comunidade: bho (Gregory, 29/12/2026). Idiomas é hard skill (trilha línguas).
+TRACKS_URL = "https://terrafertil.bho.digital/conteudos"
+TRACK_TECNOLOGIA, TRACK_COMUNICACAO, TRACK_LINGUAS = "tecnologia", "comunicação", "línguas"
+TRACK_NEGOCIO, TRACK_LIDERANCAS = "negócio e criativos", "lideranças"
+TRACK_BY_SLUG: dict[str, str] = {
+    "idiomas": TRACK_LINGUAS,
+    "seo": TRACK_COMUNICACAO,
+    "marketing_conteudo": TRACK_COMUNICACAO,
+    "marketing_digital": TRACK_COMUNICACAO,
+    "branding": TRACK_COMUNICACAO,
+    "comunidade_online": TRACK_COMUNICACAO,
+    "storytelling": TRACK_COMUNICACAO,
+    "escrita": TRACK_COMUNICACAO,
+    "audiovisual": TRACK_COMUNICACAO,
+    "ux_design": TRACK_TECNOLOGIA,
+    "tecnologia_saude": TRACK_TECNOLOGIA,
+    "gestao_pessoas": TRACK_LIDERANCAS,
+    "recrutamento": TRACK_LIDERANCAS,
+}
+TRACK_BY_CATEGORY = {"technical": TRACK_TECNOLOGIA, "business": TRACK_NEGOCIO, "creative": TRACK_NEGOCIO,
+                     "domain": TRACK_NEGOCIO}
+SOFT_CATEGORY = "human"
+COMMUNITY = "comunidade: bho"
+
+
+def track_for(skill: Skill) -> str | None:
+    """Trilha da comunidade: bho para uma hard skill; None = soft/power skill."""
+    if skill.slug in TRACK_BY_SLUG:
+        return TRACK_BY_SLUG[skill.slug]
+    if skill.category == SOFT_CATEGORY:
+        return None
+    return TRACK_BY_CATEGORY.get(skill.category, TRACK_NEGOCIO)
 BRIDGE_MIN_AFFINITY = 0.35
 BRIDGE_MIN_YEARS = 3
 
@@ -71,6 +102,8 @@ class NavigatorStep:
     skill_ids: tuple[int, ...]
     hours: int
     weeks: int
+    track: str | None = None   # trilha da comunidade: bho (só etapas de trilha)
+    url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,15 +211,17 @@ class NavigatorEngine:
 
         steps: list[NavigatorStep] = []
 
-        def add(key: str, kind: StepKind, title: str, detail: str, skill_ids: tuple[int, ...], hours: int) -> None:
-            steps.append(NavigatorStep(key, kind, title, detail, skill_ids, hours, weeks(hours)))
+        def add(key: str, kind: StepKind, title: str, detail: str, skill_ids: tuple[int, ...], hours: int,
+                track: str | None = None) -> None:
+            steps.append(NavigatorStep(key, kind, title, detail, skill_ids, hours, weeks(hours),
+                                       track, TRACKS_URL if track else None))
 
         if rule.community:
             add(
-                "comunidade:terra-fertil",
+                "comunidade:bho",
                 StepKind.COMUNIDADE,
-                f"encontre quem já é {target.title.lower()} na terra fértil",
-                "apresente-se na comunidade, conte o caminho que você escolheu e peça indicações.",
+                f"encontre quem já é {target.title.lower()} na {COMMUNITY}",
+                f"apresente-se na {COMMUNITY}, conte o caminho que você escolheu e peça indicações.",
                 (),
                 HOURS_FIXED["comunidade"],
             )
@@ -196,9 +231,10 @@ class NavigatorEngine:
             skill = self._skills.get(sid)
             name = skill.name if skill else f"habilidade {sid}"
             hours = max(8, round(HOURS_PER_FULL_GAP * gap * rule.depth))
-            if skill is not None and skill.category in TRACK_CATEGORIES:
-                add(f"trilha:{skill.slug}", StepKind.TRILHA, f"trilha de {name.lower()}",
-                    f"estude e pratique {name.lower()} com uma trilha ou imersão bho.", (sid,), hours)
+            track = track_for(skill) if skill is not None else None
+            if skill is not None and track is not None:
+                add(f"trilha:{skill.slug}", StepKind.TRILHA, f"módulo {name.lower()}",
+                    f"acesse o módulo {name.lower()} na trilha: {track}", (sid,), hours, track)
             else:
                 slug = skill.slug if skill else str(sid)
                 add(f"competencia:{slug}", StepKind.COMPETENCIA, f"desenvolva {name.lower()}",

@@ -31,6 +31,8 @@ export interface RecommendationResponse {
   generated_in_ms: number;
   saved: boolean;
   paths: CareerPath[];
+  /** caminhos encontrados que só semente e grão veem (o backend não envia) */
+  locked_paths: number;
 }
 
 export interface Mentor {
@@ -137,6 +139,8 @@ export interface NavigatorStep {
   detail: string;
   skills: string[];
   weeks: number;
+  track?: string | null;
+  url?: string | null;
 }
 
 export interface NavigatorRoute {

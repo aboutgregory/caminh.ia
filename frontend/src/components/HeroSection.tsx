@@ -64,7 +64,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onSubmit, isLoading })
         <div className="mx-auto max-w-[1200px] px-4 text-center md:px-10">
           <span className="ui-badge animate-fadeUp">
             <i aria-hidden />
-            piloto em validação com membros bho
+            piloto para membros: bho
           </span>
 
           <h1 className="ui-title mx-auto mt-[22px] max-w-[14ch] animate-fadeUp text-[clamp(2.6rem,6.6vw,5.6rem)]">
@@ -89,7 +89,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onSubmit, isLoading })
           </div>
 
           <p className="mt-3.5 text-[13px] text-ui-text3">
-            grátis para todos · membros terra fértil veem todos os caminhos e o navegador
+            3 combinações grátis para todos · semente e grão veem as 9 e o navegador completo
           </p>
         </div>
       </section>

@@ -9,6 +9,7 @@ export interface MapStep {
   title: string;
   weeks: number;
   done?: boolean;
+  track?: string | null;
 }
 
 
@@ -25,7 +26,7 @@ interface RouteMapProps {
  * Cada etapa é um botão (teclado e leitor de tela); etapas bloqueadas aparecem como cadeado.
  */
 export const RouteMap: React.FC<RouteMapProps> = ({ steps, lockedSteps, selectedKey, onSelect, targetTitle }) => (
-  <ol className="relative flex flex-col gap-3 md:flex-row md:items-stretch md:gap-0 md:overflow-x-auto md:pb-2">
+  <ol className="relative flex flex-col gap-3 md:flex-row md:flex-wrap md:items-stretch md:gap-y-4">
     <Endpoint icon={MapPin} label="você hoje" caption="suas experiências" />
 
     {steps.map((step, i) => {
@@ -56,7 +57,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({ steps, lockedSteps, selected
               <Icon className="h-5 w-5" />
             </span>
             <span className="min-w-0">
-              <span className="block text-xs font-semibold text-ui-text3">{meta.label}</span>
+              <span className="block text-xs font-semibold text-ui-text3">{step.track ? `trilha: ${step.track}` : meta.label}</span>
               <span className="block text-sm font-bold leading-snug text-ui-text">{step.title}</span>
               {step.weeks > 0 && <span className="font-data block text-xs text-ui-text3">{step.weeks} sem.</span>}
             </span>

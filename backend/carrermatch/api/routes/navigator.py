@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 
 from carrermatch.api.auth import AuthUser, get_current_user, get_terra_fertil, require_auth
 from carrermatch.api.deps import AppServices, get_services
+from carrermatch.api.membership import has_premium
 from carrermatch.api.rate_limit import rate_limit
 from carrermatch.api.schemas.navigator_schema import (
     NavigatorRequest,
@@ -32,28 +33,17 @@ from carrermatch.api.schemas.navigator_schema import (
     ShareUpdate,
     StepUpdate,
 )
-from carrermatch.integrations.terra_fertil import TerraFertilClient, TerraFertilUnavailable
+from carrermatch.integrations.terra_fertil import TerraFertilClient
 from carrermatch.recommender.engines.navigator import NavigatorEngine, NavigatorRoute, Pace, level
 from carrermatch.recommender.engines.vectors import user_vector
 from carrermatch.recommender.repositories.navigator_repo import NavigatorStore, SavedRoute, UnknownStepError
 
 router = APIRouter(prefix="/navigator", tags=["navegador"])
 
-PREMIUM_PLANS = frozenset({"semente", "grao", "especialista"})
 PREVIEW_STEPS = 2
 PACE_LABELS = {Pace.FAST: "rota rápida", Pace.BALANCED: "rota equilibrada", Pace.DEEP: "rota profunda"}
 PREMIUM_ONLY = "O navegador completo é dos planos semente, grão e especialista da Terra Fértil."
 NO_ROUTE = "Você ainda não salvou uma rota no navegador."
-
-
-async def has_premium(user: AuthUser | None, terra_fertil: TerraFertilClient | None) -> bool:
-    if user is None or terra_fertil is None:
-        return False
-    try:
-        membership = await terra_fertil.membership(user.token)
-    except TerraFertilUnavailable:
-        return False   # sem confirmação do plano, mostra a prévia (nunca libera por falha)
-    return membership.active and membership.plan in PREMIUM_PLANS
 
 
 def _navigator(services: AppServices) -> NavigatorEngine:
@@ -89,7 +79,7 @@ def route_out(route: NavigatorRoute, nav: NavigatorEngine, names: dict[int, str]
         steps=[
             NavigatorStepOut(
                 key=s.key, kind=s.kind.value, title=s.title, detail=s.detail,
-                skills=[names.get(i, "") for i in s.skill_ids], weeks=s.weeks,
+                skills=[names.get(i, "") for i in s.skill_ids], weeks=s.weeks, track=s.track, url=s.url,
             )
             for s in visible
         ],
@@ -140,6 +130,7 @@ def saved_out(saved: SavedRoute, nav: NavigatorEngine, names: dict[int, str], pr
         steps.append(SavedStepOut(
             key=s["key"], kind=s["kind"], title=s["title"], detail=s["detail"],
             skills=[names.get(i, "") for i in s["skill_ids"]], weeks=s["weeks"],
+            track=s.get("track"), url=s.get("url"),
             done=prog is not None,
             done_at=prog.done_at if prog else None,
             evidence=prog.evidence if prog and private else None,

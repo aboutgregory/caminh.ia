@@ -107,3 +107,28 @@ async def test_seed_routes_for_recommended_paths(seeded, persona):
             assert route.steps and route.total_months >= 1
             assert set(route.met_skill_ids).isdisjoint(route.gap_skill_ids)
             assert set(route.met_skill_ids) | set(route.gap_skill_ids) == {rs.skill_id for rs in path.role.skills}
+
+
+def test_hard_skills_go_to_bho_tracks_and_soft_skills_to_desenvolva():
+    from carrermatch.recommender.engines.navigator import TRACKS_URL, track_for
+
+    def sk(slug, cat):
+        return Skill(1, slug, slug, cat)
+
+    assert track_for(sk("analise_dados", "technical")) == "tecnologia"
+    assert track_for(sk("idiomas", "human")) == "línguas"
+    assert track_for(sk("marketing_digital", "business")) == "comunicação"
+    assert track_for(sk("gestao_pessoas", "business")) == "lideranças"
+    assert track_for(sk("financas", "business")) == "negócio e criativos"
+    assert track_for(sk("comunicacao", "human")) is None   # soft skill: "desenvolva"
+    nav, _, target = _tiny()
+    route = nav.route(target, {1: 1.0}, Pace.DEEP)
+    for s in route.steps:
+        if s.kind is StepKind.TRILHA:
+            name = s.title.removeprefix("módulo ")
+            assert s.url == TRACKS_URL and s.track
+            assert s.detail == f"acesse o módulo {name} na trilha: {s.track}"
+        if s.kind is StepKind.COMPETENCIA:
+            assert s.title.startswith("desenvolva") and s.url is None
+        if s.kind is StepKind.COMUNIDADE:
+            assert "comunidade: bho" in s.title

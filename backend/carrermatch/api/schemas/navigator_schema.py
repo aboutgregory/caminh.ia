@@ -36,6 +36,8 @@ class NavigatorStepOut(BaseModel):
     detail: str
     skills: list[str]
     weeks: int
+    track: str | None = None
+    url: str | None = None
 
 
 class NavigatorRouteOut(BaseModel):

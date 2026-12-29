@@ -6,7 +6,7 @@ import { SiteFooter } from "./components/layout/SiteFooter";
 import { useTheme } from "./hooks/useTheme";
 import { HeroSection } from "./components/HeroSection";
 import { CareerMapVisualization } from "./components/CareerMapVisualization";
-import { ResultsSection } from "./components/ResultsSection";
+import { FIRST_BATCH, MAX_COMBINATIONS, ResultsSection } from "./components/ResultsSection";
 import { DescriptionDialog } from "./components/DescriptionDialog";
 import { MentorForm } from "./components/MentorForm";
 import { AuthModal } from "./components/AuthModal";
@@ -19,7 +19,7 @@ import { NavigatorSection } from "./components/navigator/NavigatorSection";
 import { SharedRoutePage } from "./components/navigator/SharedRoutePage";
 import { supabase } from "./lib/supabase";
 import type { CareerPath, RecommendationResponse } from "./types";
-import { AlertCircle, RotateCcw } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -40,6 +40,7 @@ function MainApp() {
   const [submittedExperiences, setSubmittedExperiences] = useState<string[]>([]);
   const [description, setDescription] = useState<{ path: CareerPath; index: number } | null>(null);
   const [mentorPath, setMentorPath] = useState<CareerPath | null>(null);
+  const [visibleCount, setVisibleCount] = useState(FIRST_BATCH);
   const [navigatorTarget, setNavigatorTarget] = useState<{ slug: string; title: string } | null>(null);
   // link público de rota: /caminho/rota/<código>
   const sharedCode = window.location.pathname.match(/\/rota\/([A-Za-z0-9_-]{16,32})\/?$/)?.[1] ?? null;
@@ -51,6 +52,7 @@ function MainApp() {
   const { track } = useTrackEvent();
   const { mutate: fetchRecommendations, isPending, error } = useRecommendations();
   const { membership } = useMembership(user?.id);
+  const isPremium = membership.active && (membership.plan === "semente" || membership.plan === "grao" || membership.plan === "especialista");
 
   const requireLogin = (reason: string) => {
     setAuthReason(reason);
@@ -117,6 +119,7 @@ function MainApp() {
       {
         onSuccess: (data) => {
           setRecommendations(data);
+          setVisibleCount(FIRST_BATCH);
           // Registra visualização de recomendação (RN-10)
           track({
             event_type: "recommendation_viewed",
@@ -184,7 +187,7 @@ function MainApp() {
         {recommendations && (
           <div ref={mapRef} className="scroll-mt-20 space-y-16 border-t border-ui-line py-16">
             <CareerMapVisualization
-              paths={recommendations.paths}
+              paths={recommendations.paths.slice(0, visibleCount)}
               isLoggedIn={!!user}
               theme={theme}
               onOpenDescription={handleOpenDescription}
@@ -192,17 +195,17 @@ function MainApp() {
 
             <ResultsSection
               paths={recommendations.paths}
+              lockedPaths={recommendations.locked_paths ?? 0}
+              visible={visibleCount}
+              onShowMore={() => setVisibleCount(MAX_COMBINATIONS)}
+              isPremium={isPremium}
+              isLoggedIn={!!user}
+              onRequireLogin={requireLogin}
+              onCreateNew={handleReset}
               onOpenDescription={handleOpenDescription}
               onOpenMentors={handleOpenMentors}
               onOpenNavigator={handleOpenNavigator}
             />
-
-            <div className="text-center">
-              <button type="button" onClick={handleReset} className="ui-btn ui-btn--g ui-btn--sm">
-                <RotateCcw className="h-4 w-4" aria-hidden />
-                <span>combinar outras experiências</span>
-              </button>
-            </div>
           </div>
         )}
         {(navigatorTarget || user) && (

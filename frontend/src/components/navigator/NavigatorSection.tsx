@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Gauge, Layers, Link2, Loader2, Lock, Save, Zap } from "lucide-react";
+import { Check, Copy, ExternalLink, Gauge, Layers, Link2, Loader2, Lock, Save, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api, CustomApiError } from "../../lib/api";
 import { TERRA_FERTIL_SIGNUP_URL } from "../../lib/supabase";
@@ -135,7 +135,7 @@ export const NavigatorSection: React.FC<NavigatorSectionProps> = ({
           <div>
             <p className="text-sm font-semibold text-ui-accent">navegador de carreira</p>
             <h2 id="navegador-titulo" className="ui-title mt-1 text-[clamp(1.7rem,3.4vw,2.4rem)]">
-              sua rota até {targetTitle.toLowerCase() || "o caminho escolhido"}
+              sugestão de rota até {targetTitle.toLowerCase() || "o caminho escolhido"}
             </h2>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
@@ -246,9 +246,21 @@ export const NavigatorSection: React.FC<NavigatorSectionProps> = ({
 
               {selected && (
                 <article className="rounded-[20px] border border-ui-line bg-ui-soft p-5" aria-live="polite">
-                  <p className="text-xs font-semibold text-ui-text3">{KIND_META[selected.kind].label}</p>
+                  <p className="text-xs font-semibold text-ui-text3">{selected.track ? `trilha: ${selected.track}` : KIND_META[selected.kind].label}</p>
                   <h3 className="mt-1 text-lg font-extrabold text-ui-text">{selected.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-ui-text2">{selected.detail}</p>
+                  {selected.url ? (
+                    <a
+                      href={selected.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ui-btn ui-btn--p ui-btn--sm mt-3"
+                    >
+                      <span>{selected.detail}</span>
+                      <ExternalLink className="h-4 w-4" aria-hidden />
+                    </a>
+                  ) : (
+                    <p className="mt-2 text-sm leading-relaxed text-ui-text2">{selected.detail}</p>
+                  )}
                   {selected.skills.filter(Boolean).length > 0 && (
                     <p className="mt-2 text-sm text-ui-text2">
                       habilidades: <span className="font-semibold text-ui-text">{selected.skills.filter(Boolean).join(", ")}</span>
@@ -312,7 +324,7 @@ export const NavigatorSection: React.FC<NavigatorSectionProps> = ({
             <Lock className="h-5 w-5 shrink-0 text-ui-accent" aria-hidden />
             <p className="flex-1 text-sm text-ui-text2">
               a rota completa, o progresso salvo e o link para compartilhar são dos planos{" "}
-              <strong className="text-ui-text">semente, grão e especialista</strong> da terra fértil.
+              <strong className="text-ui-text">semente e grão</strong> da terra fértil.
             </p>
             {userId ? (
               <a href={TERRA_FERTIL_SIGNUP_URL} target="_blank" rel="noopener noreferrer" className="ui-btn ui-btn--p ui-btn--sm">

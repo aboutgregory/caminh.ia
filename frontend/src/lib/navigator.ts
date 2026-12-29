@@ -6,7 +6,7 @@ export const KIND_META: Record<StepKind, { label: string; icon: LucideIcon }> = 
   competencia: { label: "competência", icon: Sparkles },
   trilha: { label: "trilha", icon: BookOpen },
   griot: { label: "griot", icon: UserRound },
-  comunidade: { label: "comunidade terra fértil", icon: Users },
+  comunidade: { label: "comunidade: bho", icon: Users },
   oportunidade: { label: "oportunidade", icon: Briefcase },
   marco: { label: "marco", icon: Flag },
 };

@@ -48,7 +48,7 @@ class SavedRoute:
 def snapshot(route: NavigatorRoute) -> list[dict[str, Any]]:
     return [
         {"key": s.key, "kind": s.kind.value, "title": s.title, "detail": s.detail,
-         "skill_ids": list(s.skill_ids), "weeks": s.weeks}
+         "skill_ids": list(s.skill_ids), "weeks": s.weeks, "track": s.track, "url": s.url}
         for s in route.steps
     ]
 

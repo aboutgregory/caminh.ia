@@ -60,7 +60,9 @@ class RecommendationResponse(BaseModel):
     model_version: str
     generated_in_ms: int
     saved: bool = Field(description="experiências e caminhos foram salvos na conta (RN-07)")
-    paths: list[CareerPathOut] = Field(min_length=6, max_length=12)  # RN-03 (v1: até 12)
+    # v1 (Gregory, 29/12/2026): até 9 caminhos; sem plano pago, só os 3 primeiros vêm no corpo
+    paths: list[CareerPathOut] = Field(min_length=1, max_length=9)
+    locked_paths: int = Field(default=0, ge=0, description="caminhos encontrados que só os planos pagos veem")
 
 
 ClientEventType = Literal[

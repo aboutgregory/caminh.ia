@@ -1,7 +1,6 @@
 import { Eye, Lock, Plus } from "lucide-react";
 import type { CareerPath } from "../types";
-import { excerpt } from "../lib/access";
-import { TERRA_FERTIL_SIGNUP_URL } from "../lib/supabase";
+import { excerpt, PLANS_URL } from "../lib/access";
 
 export const FIRST_BATCH = 5;
 export const MAX_COMBINATIONS = 9;
@@ -88,17 +87,16 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
                   encontramos mais esta carreira para você. ela aparece para quem assina os planos semente ou grão.
                 </p>
                 <div className="mt-auto pt-6">
-                  {isLoggedIn ? (
-                    <a href={TERRA_FERTIL_SIGNUP_URL} target="_blank" rel="noopener noreferrer" className="ui-btn ui-btn--p ui-btn--sm w-full">
-                      conhecer os planos
-                    </a>
-                  ) : (
+                  <a href={PLANS_URL} target="_blank" rel="noopener noreferrer" className="ui-btn ui-btn--p ui-btn--sm w-full">
+                    conhecer os planos
+                  </a>
+                  {!isLoggedIn && (
                     <button
                       type="button"
                       onClick={() => onRequireLogin("Entre com a sua conta Terra Fértil para ver todas as combinações.")}
-                      className="ui-btn ui-btn--p ui-btn--sm w-full"
+                      className="mt-3 w-full text-center text-sm font-bold text-ui-accent underline-offset-4 hover:underline"
                     >
-                      já sou membro
+                      já sou semente ou grão: entrar
                     </button>
                   )}
                 </div>

@@ -18,6 +18,7 @@ import { useMembership } from "./hooks/useMembership";
 import { NavigatorSection } from "./components/navigator/NavigatorSection";
 import { SharedRoutePage } from "./components/navigator/SharedRoutePage";
 import { supabase } from "./lib/supabase";
+import { askTallyForm, tallyAlreadySent } from "./lib/tally";
 import type { CareerPath, RecommendationResponse } from "./types";
 import { AlertCircle } from "lucide-react";
 
@@ -104,22 +105,23 @@ function MainApp() {
     return () => subscription.unsubscribe();
   }, []);
 
-  const handleGenerate = (experiences: string[], riskTolerance: number) => {
-    if (consent === null) {
-      setConsentAttention((n) => n + 1); // banner pisca e recebe o foco
-      return;
-    }
+  const [lastRisk, setLastRisk] = useState(0.5);
+  const [formNotice, setFormNotice] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+
+  const runRecommendations = (experiences: string[], riskTolerance: number, scroll: boolean) => {
     setSubmittedExperiences(experiences);
+    setLastRisk(riskTolerance);
     fetchRecommendations(
       {
         experiences,
         risk_tolerance: riskTolerance,
-        consent_data: consent,
+        consent_data: consent ?? false,
       },
       {
         onSuccess: (data) => {
           setRecommendations(data);
-          setVisibleCount(FIRST_BATCH);
+          setVisibleCount((n) => (scroll ? FIRST_BATCH : Math.max(n, FIRST_BATCH)));
           // Registra visualização de recomendação (RN-10)
           track({
             event_type: "recommendation_viewed",
@@ -127,13 +129,47 @@ function MainApp() {
           });
 
           // PRD §6.3: scroll suave para o mapa
-          setTimeout(() => {
-            mapRef.current?.scrollIntoView({ behavior: "smooth" });
-          }, 150);
+          if (scroll) {
+            setTimeout(() => {
+              mapRef.current?.scrollIntoView({ behavior: "smooth" });
+            }, 150);
+          }
         },
       }
     );
   };
+
+  const handleGenerate = async (experiences: string[], riskTolerance: number) => {
+    if (consent === null) {
+      setConsentAttention((n) => n + 1); // banner pisca e recebe o foco
+      return;
+    }
+    // sem login: cadastro no formulário (Tally) antes de gerar as combinações (Gregory, 29/12/2026)
+    if (!user && !tallyAlreadySent()) {
+      setFormNotice(false);
+      setFormOpen(true);
+      const result = await askTallyForm();
+      setFormOpen(false);
+      if (result === "closed") {
+        setFormNotice(true);
+        return;
+      }
+      // "unavailable" (bloqueador, rede): não trava a pessoa, segue para as combinações
+    }
+    setFormNotice(false);
+    runRecommendations(experiences, riskTolerance, true);
+  };
+
+  // quem entra (ou já estava logado) com semente/grão e ainda vê combinações travadas:
+  // refaz a busca com a sessão para abrir todas (Gregory, 29/12/2026)
+  const unlockKey = isPremium && recommendations && recommendations.locked_paths > 0 ? recommendations.request_id : null;
+  const unlockedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!unlockKey || unlockedFor.current === unlockKey) return;
+    unlockedFor.current = unlockKey;
+    runRecommendations(submittedExperiences, lastRisk, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispara só quando muda a combinação travada
+  }, [unlockKey]);
 
   const handleReset = () => {
     setRecommendations(null);
@@ -161,7 +197,19 @@ function MainApp() {
         </main>
       ) : (
       <main className="flex-1">
-        <HeroSection onSubmit={handleGenerate} isLoading={isPending} />
+        <HeroSection onSubmit={handleGenerate} isLoading={isPending || formOpen} />
+
+        {formNotice && (
+          <div className="max-w-3xl mx-auto px-4 mb-8">
+            <div role="status" className="p-4 rounded-[20px] bg-ui-soft border border-ui-line2 text-ui-text text-sm flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-ui-accent shrink-0 mt-0.5" aria-hidden />
+              <span>
+                para ver suas combinações, preencha o cadastro rápido que abre ao clicar em "encontrar meus caminhos".
+                se já é membro da terra fértil, use "já sou membro" no topo e pule esta etapa.
+              </span>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="max-w-3xl mx-auto px-4 mb-8">

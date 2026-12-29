@@ -1,57 +1,70 @@
-import { Compass, User, LogIn } from "lucide-react";
+import { User } from "lucide-react";
+import { BrandLogo } from "./layout/BrandLogo";
+import { ThemeToggle } from "./layout/ThemeToggle";
+import type { Theme } from "../hooks/useTheme";
 
 interface NavbarProps {
   userEmail?: string | null;
   onOpenAuth: () => void;
   onOpenAccount: () => void;
   onReset: () => void;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({
-  userEmail,
-  onOpenAuth,
-  onOpenAccount,
-  onReset,
-}) => {
-  return (
-    <header className="sticky top-0 z-40 w-full border-b border-line bg-dark-900/80 backdrop-blur-xl">
-      <div className="max-w-6xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between">
-        {/* Logo caminh.ia */}
-        <div
-          onClick={onReset}
-          className="flex items-center gap-2.5 cursor-pointer group"
-        >
-          <div className="w-9 h-9 rounded-xl bg-brand-light/15 border border-brand-light/30 text-brand-light flex items-center justify-center group-hover:scale-105 transition-transform">
-            <Compass className="w-5 h-5 text-brand-light animate-driftBoat" />
-          </div>
-          <div className="flex flex-col">
-            <span className="font-display font-bold text-lg text-ink tracking-wider flex items-center">
-              caminh<span className="text-brand-light">.ia</span>
-            </span>
-            <span className="text-[10px] font-data text-ink-3 -mt-1 tracking-widest uppercase">
-              CarrerMatch by BHO
-            </span>
-          </div>
-        </div>
+const LINKS = [
+  { href: "#como-funciona", label: "como funciona" },
+  { href: "#griots", label: "griots" },
+  { href: "#navegador", label: "navegador" },
+];
 
-        {/* Ações da Direita */}
-        <div className="flex items-center gap-3">
-          {userEmail ? (
-            <button
-              onClick={onOpenAccount}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-data glass border-brand-light/30 text-brand-light hover:border-brand-light transition-all"
+export const Navbar: React.FC<NavbarProps> = ({ userEmail, onOpenAuth, onOpenAccount, onReset, theme, onThemeChange }) => {
+  return (
+    <header
+      className="sticky top-0 z-40 w-full border-b border-ui-line bg-ui-glass backdrop-blur-[14px] backdrop-saturate-150"
+    >
+      <div className="mx-auto grid h-[72px] max-w-[1360px] grid-cols-[1fr_auto] items-center gap-4 px-4 md:grid-cols-[1fr_auto_1fr] md:px-10">
+        <button
+          type="button"
+          onClick={onReset}
+          className="flex items-center gap-3 justify-self-start rounded-lg"
+          aria-label="caminh.ia, voltar ao início"
+        >
+          <BrandLogo className="h-8" />
+          <span className="h-6 w-px bg-ui-line2" aria-hidden />
+          <span className="text-[17px] font-extrabold lowercase tracking-[-0.03em] text-ui-text">
+            caminh<span className="text-ui-accent">.ia</span>
+          </span>
+        </button>
+
+        <nav aria-label="Seções" className="hidden gap-0.5 rounded-full bg-ui-soft p-[5px] md:flex">
+          {LINKS.map((l) => (
+            <a
+              key={l.href}
+              href={l.href}
+              className="rounded-full px-3 py-2 text-[13.5px] font-semibold text-ui-text2 transition-colors hover:bg-ui-surface hover:text-ui-text"
             >
-              <User className="w-3.5 h-3.5 text-brand-light" />
-              <span className="max-w-[150px] truncate">{userEmail}</span>
+              {l.label}
+            </a>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-2 justify-self-end sm:gap-2.5">
+          <ThemeToggle theme={theme} onThemeChange={onThemeChange} className="hidden sm:inline-flex" />
+          {userEmail ? (
+            <button type="button" onClick={onOpenAccount} className="ui-btn ui-btn--g ui-btn--sm normal-case">
+              <User className="h-4 w-4" aria-hidden />
+              <span className="max-w-[160px] truncate">{userEmail}</span>
             </button>
           ) : (
-            <button
-              onClick={onOpenAuth}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold btn-secondary transition-all"
-            >
-              <LogIn className="w-3.5 h-3.5 text-brand-light" />
-              <span>Entrar</span>
-            </button>
+            <>
+              <button type="button" onClick={onOpenAuth} className="ui-btn ui-btn--g ui-btn--sm">
+                já sou membro
+              </button>
+              <a href="#experiencias" className="ui-btn ui-btn--p ui-btn--sm hidden sm:inline-flex">
+                começar
+              </a>
+            </>
           )}
         </div>
       </div>

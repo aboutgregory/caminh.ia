@@ -8,6 +8,11 @@ import type {
   RecommendationRequest,
   RecommendationResponse,
   UserDataExport,
+  Membership,
+  NavigatorRequest,
+  NavigatorResponse,
+  Pace,
+  SavedRoute,
 } from "../types";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -136,6 +141,52 @@ export const api = {
     return request<UserDataExport>("/users/me/data", {
       method: "GET",
     });
+  },
+
+  /**
+   * Plano Terra Fértil da pessoa logada. A rota nasce com a integração do webhook;
+   * até lá (404) ou em qualquer falha, a resposta é "sem plano ativo".
+   */
+  async getMembership(): Promise<Membership> {
+    try {
+      return await request<Membership>("/users/me/membership", { method: "GET" });
+    } catch {
+      return { active: false, plan: null };
+    }
+  },
+
+  // ------------------------------------------------------------ navegador
+  async planRoutes(data: NavigatorRequest): Promise<NavigatorResponse> {
+    return request<NavigatorResponse>("/navigator/routes", { method: "POST", body: JSON.stringify(data) });
+  },
+
+  async saveRoute(data: NavigatorRequest & { pace: Pace }): Promise<SavedRoute> {
+    return request<SavedRoute>("/navigator/me", { method: "POST", body: JSON.stringify(data) });
+  },
+
+  /** Rota salva de quem está logado; null quando ainda não há rota (404). */
+  async getMyRoute(): Promise<SavedRoute | null> {
+    try {
+      return await request<SavedRoute>("/navigator/me", { method: "GET" });
+    } catch (err) {
+      if (err instanceof CustomApiError && err.status === 404) return null;
+      throw err;
+    }
+  },
+
+  async setStep(key: string, done: boolean, evidence?: string): Promise<SavedRoute> {
+    return request<SavedRoute>(`/navigator/me/steps/${encodeURIComponent(key)}`, {
+      method: "POST",
+      body: JSON.stringify(done && evidence ? { done, evidence } : { done }),
+    });
+  },
+
+  async setShare(enabled: boolean): Promise<SavedRoute> {
+    return request<SavedRoute>("/navigator/me/share", { method: "POST", body: JSON.stringify({ enabled }) });
+  },
+
+  async getSharedRoute(code: string): Promise<SavedRoute> {
+    return request<SavedRoute>(`/navigator/shared/${encodeURIComponent(code)}`, { method: "GET" });
   },
 
   async deleteAccount(): Promise<void> {

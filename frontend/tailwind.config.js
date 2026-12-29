@@ -28,6 +28,21 @@ export default {
           3: "rgb(255 255 255 / 0.60)",  // apoio, placeholders (≥ 7:1 sobre --dark-900)
         },
         line: "rgb(180 141 218 / 0.22)", // borda do vidro
+        // tema semântico da homepage (muda com data-theme claro/escuro)
+        ui: {
+          bg: "var(--bg)",
+          surface: "var(--surface)",
+          soft: "var(--soft)",
+          soft2: "var(--soft-2)",
+          lav: "var(--lav)",
+          text: "var(--text)",
+          text2: "var(--text-2)",
+          text3: "var(--text-3)",
+          line: "var(--line)",
+          line2: "var(--line-2)",
+          accent: "var(--accent)",
+          glass: "var(--ui-glass)",
+        },
         success: withAlpha("--success", "#34C88A"),
         warning: withAlpha("--warning", "#E8A93A"),
         danger: withAlpha("--danger", "#E84DB6"),

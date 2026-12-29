@@ -1,19 +1,26 @@
 import { useState, useEffect, useRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Navbar } from "./components/Navbar";
+import { HowItWorks } from "./components/HowItWorks";
+import { SiteFooter } from "./components/layout/SiteFooter";
+import { useTheme } from "./hooks/useTheme";
 import { HeroSection } from "./components/HeroSection";
 import { CareerMapVisualization } from "./components/CareerMapVisualization";
-import { ResultsSection } from "./components/ResultsSection";
-import { CareerDetailsModal } from "./components/CareerDetailsModal";
+import { FIRST_BATCH, MAX_COMBINATIONS, ResultsSection } from "./components/ResultsSection";
+import { DescriptionDialog } from "./components/DescriptionDialog";
 import { MentorForm } from "./components/MentorForm";
 import { AuthModal } from "./components/AuthModal";
 import { AccountModal } from "./components/AccountModal";
 import { ConsentBanner, loadConsent, type ConsentDecision } from "./components/ConsentBanner";
 import { useRecommendations } from "./hooks/useRecommendations";
 import { useTrackEvent } from "./hooks/useTrackEvent";
+import { useMembership } from "./hooks/useMembership";
+import { NavigatorSection } from "./components/navigator/NavigatorSection";
+import { SharedRoutePage } from "./components/navigator/SharedRoutePage";
 import { supabase } from "./lib/supabase";
+import { askTallyForm, tallyAlreadySent } from "./lib/tally";
 import type { CareerPath, RecommendationResponse } from "./types";
-import { AlertCircle, RotateCcw } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,14 +32,19 @@ const queryClient = new QueryClient({
 });
 
 function MainApp() {
+  const { theme, setTheme } = useTheme();
   const [user, setUser] = useState<{ email?: string | null; id?: string } | null>(null);
   // LGPD: null = ainda não decidiu → nada é enviado até a pessoa responder ao banner
   const [consent, setConsent] = useState<ConsentDecision>(loadConsent);
   const [consentAttention, setConsentAttention] = useState(0);
   const [recommendations, setRecommendations] = useState<RecommendationResponse | null>(null);
   const [submittedExperiences, setSubmittedExperiences] = useState<string[]>([]);
-  const [selectedPath, setSelectedPath] = useState<CareerPath | null>(null);
+  const [description, setDescription] = useState<{ path: CareerPath; index: number } | null>(null);
   const [mentorPath, setMentorPath] = useState<CareerPath | null>(null);
+  const [visibleCount, setVisibleCount] = useState(FIRST_BATCH);
+  const [navigatorTarget, setNavigatorTarget] = useState<{ slug: string; title: string } | null>(null);
+  // link público de rota: /caminho/rota/<código>
+  const sharedCode = window.location.pathname.match(/\/rota\/([A-Za-z0-9_-]{16,32})\/?$/)?.[1] ?? null;
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [authReason, setAuthReason] = useState<string | undefined>();
@@ -40,6 +52,37 @@ function MainApp() {
   const mapRef = useRef<HTMLDivElement>(null);
   const { track } = useTrackEvent();
   const { mutate: fetchRecommendations, isPending, error } = useRecommendations();
+  const { membership } = useMembership(user?.id);
+  const isPremium = membership.active && (membership.plan === "semente" || membership.plan === "grao" || membership.plan === "especialista");
+
+  const requireLogin = (reason: string) => {
+    setAuthReason(reason);
+    setIsAuthOpen(true);
+  };
+
+  const handleOpenNavigator = (path: CareerPath) => {
+    setNavigatorTarget({ slug: path.role_slug, title: path.title });
+    setTimeout(() => document.getElementById("rota-navegador")?.scrollIntoView({ behavior: "smooth" }), 150);
+  };
+
+  const handleOpenMentors = (path: CareerPath) => {
+    setDescription(null);
+    if (!user) {
+      requireLogin("É necessário entrar para encontrar um mentor-griot desta área.");
+    } else {
+      setMentorPath(path);
+    }
+  };
+
+  // a prévia de 140 caracteres é aberta a todos; o texto completo pede login + plano (no diálogo)
+  const handleOpenDescription = (path: CareerPath, index: number) => {
+    setDescription({ path, index });
+    track({
+      event_type: "career_expanded",
+      request_id: recommendations?.request_id,
+      role_id: path.id,
+    });
+  };
 
   // Monitora sessão Supabase
   useEffect(() => {
@@ -62,21 +105,23 @@ function MainApp() {
     return () => subscription.unsubscribe();
   }, []);
 
-  const handleGenerate = (experiences: string[], riskTolerance: number) => {
-    if (consent === null) {
-      setConsentAttention((n) => n + 1); // banner pisca e recebe o foco
-      return;
-    }
+  const [lastRisk, setLastRisk] = useState(0.5);
+  const [formNotice, setFormNotice] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+
+  const runRecommendations = (experiences: string[], riskTolerance: number, scroll: boolean) => {
     setSubmittedExperiences(experiences);
+    setLastRisk(riskTolerance);
     fetchRecommendations(
       {
         experiences,
         risk_tolerance: riskTolerance,
-        consent_data: consent,
+        consent_data: consent ?? false,
       },
       {
         onSuccess: (data) => {
           setRecommendations(data);
+          setVisibleCount((n) => (scroll ? FIRST_BATCH : Math.max(n, FIRST_BATCH)));
           // Registra visualização de recomendação (RN-10)
           track({
             event_type: "recommendation_viewed",
@@ -84,21 +129,56 @@ function MainApp() {
           });
 
           // PRD §6.3: scroll suave para o mapa
-          setTimeout(() => {
-            mapRef.current?.scrollIntoView({ behavior: "smooth" });
-          }, 150);
+          if (scroll) {
+            setTimeout(() => {
+              mapRef.current?.scrollIntoView({ behavior: "smooth" });
+            }, 150);
+          }
         },
       }
     );
   };
 
+  const handleGenerate = async (experiences: string[], riskTolerance: number) => {
+    if (consent === null) {
+      setConsentAttention((n) => n + 1); // banner pisca e recebe o foco
+      return;
+    }
+    // sem login: cadastro no formulário (Tally) antes de gerar as combinações (Gregory, 29/12/2026)
+    if (!user && !tallyAlreadySent()) {
+      setFormNotice(false);
+      setFormOpen(true);
+      const result = await askTallyForm();
+      setFormOpen(false);
+      if (result === "closed") {
+        setFormNotice(true);
+        return;
+      }
+      // "unavailable" (bloqueador, rede): não trava a pessoa, segue para as combinações
+    }
+    setFormNotice(false);
+    runRecommendations(experiences, riskTolerance, true);
+  };
+
+  // quem entra (ou já estava logado) com semente/grão e ainda vê combinações travadas:
+  // refaz a busca com a sessão para abrir todas (Gregory, 29/12/2026)
+  const unlockKey = isPremium && recommendations && recommendations.locked_paths > 0 ? recommendations.request_id : null;
+  const unlockedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!unlockKey || unlockedFor.current === unlockKey) return;
+    unlockedFor.current = unlockKey;
+    runRecommendations(submittedExperiences, lastRisk, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispara só quando muda a combinação travada
+  }, [unlockKey]);
+
   const handleReset = () => {
     setRecommendations(null);
+    setNavigatorTarget(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-dark-900 text-ink selection:bg-brand-light/30 selection:text-brand-light">
+    <div className="min-h-screen flex flex-col bg-ui-bg text-ui-text">
       <Navbar
         userEmail={user?.email}
         onOpenAuth={() => {
@@ -107,19 +187,38 @@ function MainApp() {
         }}
         onOpenAccount={() => setIsAccountOpen(true)}
         onReset={handleReset}
+        theme={theme}
+        onThemeChange={setTheme}
       />
 
+      {sharedCode ? (
+        <main className="flex-1">
+          <SharedRoutePage code={sharedCode} />
+        </main>
+      ) : (
       <main className="flex-1">
-        <HeroSection onSubmit={handleGenerate} isLoading={isPending} />
+        <HeroSection onSubmit={handleGenerate} isLoading={isPending || formOpen} />
+
+        {formNotice && (
+          <div className="max-w-3xl mx-auto px-4 mb-8">
+            <div role="status" className="p-4 rounded-[20px] bg-ui-soft border border-ui-line2 text-ui-text text-sm flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-ui-accent shrink-0 mt-0.5" aria-hidden />
+              <span>
+                para ver suas combinações, preencha o cadastro rápido que abre ao clicar em "encontrar meus caminhos".
+                se já é membro da terra fértil, use "já sou membro" no topo e pule esta etapa.
+              </span>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="max-w-3xl mx-auto px-4 mb-8">
-            <div role="alert" className="p-4 rounded-2xl bg-danger/10 border border-danger/40 text-ink text-sm flex items-start gap-3 shadow-lg">
+            <div role="alert" className="p-4 rounded-[20px] bg-ui-surface border border-danger/50 text-ui-text text-sm flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-danger shrink-0 mt-0.5" aria-hidden />
               <div className="space-y-1">
                 <span className="font-semibold block">{error.message}</span>
                 {error.correlationId && (
-                  <span className="text-xs font-data text-ink-3 block">
+                  <span className="text-xs font-data text-ui-text3 block">
                     ID da transação: {error.correlationId}
                   </span>
                 )}
@@ -134,65 +233,64 @@ function MainApp() {
         )}
 
         {recommendations && (
-          <div ref={mapRef} className="space-y-12 pb-24">
-            {/* Visualização de Ilhas Mario World */}
+          <div ref={mapRef} className="scroll-mt-20 space-y-16 border-t border-ui-line py-16">
             <CareerMapVisualization
-              paths={recommendations.paths}
-              onSelectPath={(path) => setSelectedPath(path)}
-              selectedPathId={selectedPath?.id}
+              paths={recommendations.paths.slice(0, visibleCount)}
+              isLoggedIn={!!user}
+              theme={theme}
+              onOpenDescription={handleOpenDescription}
             />
 
-            {/* Catálogo de Resultados em Cards */}
             <ResultsSection
               paths={recommendations.paths}
-              onOpenDetails={(path) => setSelectedPath(path)}
-              onOpenMentors={(path) => {
-                if (!user) {
-                  setAuthReason("É necessário entrar para solicitar mentoria com profissionais desta área.");
-                  setIsAuthOpen(true);
-                } else {
-                  setMentorPath(path);
-                }
-              }}
+              lockedPaths={recommendations.locked_paths ?? 0}
+              visible={visibleCount}
+              onShowMore={() => setVisibleCount(MAX_COMBINATIONS)}
+              isPremium={isPremium}
+              isLoggedIn={!!user}
+              onRequireLogin={requireLogin}
+              onCreateNew={handleReset}
+              onOpenDescription={handleOpenDescription}
+              onOpenMentors={handleOpenMentors}
+              onOpenNavigator={handleOpenNavigator}
             />
-
-            <div className="text-center pt-8">
-              <button
-                onClick={handleReset}
-                className="px-6 py-2.5 rounded-full glass border-brand-light/30 text-brand-light hover:border-brand-light text-xs font-medium inline-flex items-center gap-2 transition-all"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-brand-light" />
-                <span>Explorar Novas Vivências</span>
-              </button>
-            </div>
           </div>
         )}
+        {(navigatorTarget || user) && (
+          <div className="border-t border-ui-line">
+            <NavigatorSection
+              target={navigatorTarget}
+              experiences={submittedExperiences}
+              userId={user?.id}
+              membership={membership}
+              onRequireLogin={requireLogin}
+            />
+          </div>
+        )}
+        <HowItWorks />
       </main>
+      )}
 
-      {/* Modais */}
-      <CareerDetailsModal
-        path={selectedPath}
-        onClose={() => setSelectedPath(null)}
-        onOpenMentors={(path) => {
-          setSelectedPath(null);
-          if (!user) {
-            setAuthReason("É necessário entrar para solicitar mentoria com profissionais desta área.");
-            setIsAuthOpen(true);
-          } else {
-            setMentorPath(path);
-          }
-        }}
-        requestId={recommendations?.request_id}
+      <SiteFooter theme={theme} onThemeChange={setTheme} />
+
+      <DescriptionDialog
+        key={description?.path.id ?? "none"}
+        path={description?.path ?? null}
+        index={description?.index ?? 0}
+        isLoggedIn={!!user}
+        hasActivePlan={membership.active}
+        onClose={() => setDescription(null)}
+        onRequireLogin={requireLogin}
+        onOpenMentors={handleOpenMentors}
       />
 
+      {/* Formulário de mentoria, login, conta e banner LGPD ainda no visual escuro; migram nas próximas telas */}
+      <div data-theme="dark" className="text-ink">
       <MentorForm
         path={mentorPath}
         experiences={submittedExperiences}
         isAuthenticated={!!user}
-        onRequireAuth={() => {
-          setAuthReason("É necessário entrar para ver e solicitar mentoria.");
-          setIsAuthOpen(true);
-        }}
+        onRequireAuth={() => requireLogin("É necessário entrar para ver e solicitar mentoria.")}
         onClose={() => setMentorPath(null)}
       />
 
@@ -211,6 +309,7 @@ function MainApp() {
 
       {/* Banner de Consentimento LGPD Obrigatório */}
       <ConsentBanner decision={consent} onDecide={setConsent} attentionSignal={consentAttention} />
+      </div>
     </div>
   );
 }

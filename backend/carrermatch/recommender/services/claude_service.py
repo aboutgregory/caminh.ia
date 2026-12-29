@@ -183,7 +183,13 @@ class ClaudeDescriptionService:
                 log.warning("claude: timeout — fallback para %s", sorted(expected))
                 return {}
             except anthropic.APIStatusError as exc:
-                log.error("claude: erro %s (request_id=%s) — fallback", exc.status_code, getattr(exc, "request_id", None))
+                # tipo e mensagem do erro da API (sobre a requisição, nunca o texto da pessoa), cortados
+                err = exc.body.get("error", {}) if isinstance(exc.body, dict) else {}
+                log.error(
+                    "claude: erro %s %s: %.200s (request_id=%s) — fallback",
+                    exc.status_code, err.get("type", "?"), str(err.get("message", "")),
+                    getattr(exc, "request_id", None),
+                )
                 return {}
             except anthropic.APIConnectionError:
                 log.warning("claude: falha de conexão — fallback")

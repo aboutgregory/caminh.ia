@@ -1,129 +1,133 @@
-import { Star, Users, Eye, Building2 } from "lucide-react";
+import { Eye, Lock, Plus } from "lucide-react";
 import type { CareerPath } from "../types";
-import { trendBadgeClass } from "../lib/trend";
+import { excerpt, PLANS_URL } from "../lib/access";
+
+export const FIRST_BATCH = 5;
+export const MAX_COMBINATIONS = 9;
 
 interface ResultsSectionProps {
   paths: CareerPath[];
-  onOpenDetails: (path: CareerPath) => void;
+  /** combinações que o backend não enviou por falta de plano semente/grão */
+  lockedPaths: number;
+  /** quantas combinações estão à mostra: 5 na primeira entrega, 9 depois de "ver outras experiências" */
+  visible: number;
+  onShowMore: () => void;
+  isPremium: boolean;
+  isLoggedIn: boolean;
+  onRequireLogin: (reason: string) => void;
+  onCreateNew: () => void;
+  onOpenDescription: (path: CareerPath, index: number) => void;
   onOpenMentors: (path: CareerPath) => void;
+  onOpenNavigator: (path: CareerPath) => void;
 }
 
+// 3 por linha; a última linha fica centralizada (5 = 3 + 2)
+const CARD = "flex w-full flex-col rounded-[20px] p-6 sm:w-[calc(50%-0.5rem)] lg:w-[calc(33.333%-0.667rem)]";
+
+/**
+ * Combinações de carreira: as 3 primeiras para todos, as demais (até 9) para semente e grão.
+ * O corte é do backend: as combinações bloqueadas chegam só como contagem e viram cartões com cadeado.
+ */
 export const ResultsSection: React.FC<ResultsSectionProps> = ({
   paths,
-  onOpenDetails,
+  lockedPaths,
+  visible,
+  onShowMore,
+  isPremium,
+  isLoggedIn,
+  onRequireLogin,
+  onCreateNew,
+  onOpenDescription,
   onOpenMentors,
+  onOpenNavigator,
 }) => {
+  const total = Math.min(MAX_COMBINATIONS, paths.length + lockedPaths);
+  const shown = Math.min(visible, total);
+  const lockedShown = Math.max(0, shown - paths.length);
+
   return (
-    <section className="py-12 px-4 md:px-8 max-w-6xl mx-auto">
-      <div className="flex flex-col md:flex-row items-start md:items-end justify-between mb-8 gap-4">
-        <div>
-          <span className="text-xs font-data text-brand-light tracking-wider uppercase block mb-1">
-            Catálogo de Recomendações ({paths.length} caminhos identificados)
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-display font-bold text-ink">
-            Oportunidades Mapeadas para Você
-          </h2>
-        </div>
-      </div>
+    <section aria-labelledby="lista-titulo" className="px-4 py-16 md:px-10">
+      <div className="mx-auto max-w-[1200px]">
+        <h2 id="lista-titulo" className="ui-title text-[clamp(1.7rem,3.4vw,2.4rem)]">
+          suas carreiras combinadas
+        </h2>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {paths.map((path) => (
-          <div
-            key={path.id}
-            className="glass p-6 rounded-2xl border-line flex flex-col justify-between hover:border-brand-light/40 hover:bg-dark-700/85 transition-all group"
-          >
-            <div>
-              {/* Cabeçalho do Card */}
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="text-xs font-data px-2 py-0.5 rounded bg-brand-light/10 text-brand-light border border-brand-light/25 font-bold">
-                  Rank #{path.id}
-                </span>
+        <ol className="mt-8 flex flex-wrap justify-center gap-4">
+          {paths.slice(0, shown).map((path, i) => (
+            <li key={path.id} className={`${CARD} border border-ui-line bg-ui-surface`}>
+              <span className="font-data text-sm font-extrabold text-ui-accent">{String(i + 1).padStart(2, "0")}</span>
+              <h3 className="mt-4 text-xl font-extrabold leading-tight tracking-[-0.02em] text-ui-text">{path.title}</h3>
+              {/* texto puro: a descrição vem da API e nunca é renderizada como HTML */}
+              <p className="mt-3 text-sm leading-relaxed text-ui-text2">{excerpt(path.description).text}</p>
 
-                <div className="flex items-center gap-1 text-brand-light">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star
-                      key={i}
-                      className={`w-3.5 h-3.5 ${
-                        i < path.relevance ? "fill-brand-light text-brand-light" : "text-ink-3 opacity-40"
-                      }`}
-                    />
-                  ))}
-                </div>
+              <div className="mt-auto flex flex-col gap-2 pt-6">
+                <button type="button" onClick={() => onOpenDescription(path, i)} className="ui-btn ui-btn--g ui-btn--sm w-full">
+                  ver descrição
+                </button>
+                <button type="button" onClick={() => onOpenMentors(path)} className="ui-btn ui-btn--g ui-btn--sm w-full">
+                  encontrar mentor-griot
+                </button>
+                <button type="button" onClick={() => onOpenNavigator(path)} className="ui-btn ui-btn--p ui-btn--sm w-full">
+                  traçar rota no navegador
+                </button>
               </div>
+            </li>
+          ))}
 
-              {/* Título */}
-              <h3 className="text-lg font-display font-semibold text-ink group-hover:text-brand-light transition-colors mb-2">
-                {path.title}
-              </h3>
-
-              {/* Badges de Metadados */}
-              <div className="flex flex-wrap items-center gap-2 mb-4">
-                <span
-                  className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${trendBadgeClass(path.market_trend)}`}
-                >
-                  {path.market_trend}
+          {Array.from({ length: lockedShown }, (_, k) => {
+            const n = paths.length + k + 1;
+            return (
+              <li key={`locked-${n}`} className={`${CARD} border border-dashed border-ui-line2 bg-ui-soft`}>
+                <span className="font-data text-sm font-extrabold text-ui-text3">{String(n).padStart(2, "0")}</span>
+                <span className="mt-4 grid h-11 w-11 place-items-center rounded-full bg-ui-soft2 text-ui-accent" aria-hidden>
+                  <Lock className="h-5 w-5" />
                 </span>
-
-                {path.is_hybrid && (
-                  <span className="text-xs px-2 py-0.5 rounded bg-brand-mid/20 border border-brand-mid/30 text-brand-light">
-                    Híbrido
-                  </span>
-                )}
-              </div>
-
-              {/* Descrição resumida (renderizada como texto puro conforme diretriz de segurança) */}
-              <p className="text-xs sm:text-sm text-ink-2 line-clamp-3 leading-relaxed mb-4">
-                {path.description}
-              </p>
-
-              {/* 5 Habilidades-Chave */}
-              <div className="mb-4 space-y-1.5">
-                <span className="text-[11px] font-data text-ink-3 uppercase block">
-                  5 Habilidades-Chave:
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {path.key_skills.map((skill, sIdx) => (
-                    <span
-                      key={sIdx}
-                      className="text-[11px] font-sans px-2 py-0.5 rounded bg-dark-900/90 text-ink border border-line"
+                <h3 className="mt-4 text-lg font-extrabold leading-tight text-ui-text">combinação para semente e grão</h3>
+                <p className="mt-2 text-sm leading-relaxed text-ui-text2">
+                  encontramos mais esta carreira para você. ela aparece para quem assina os planos semente ou grão.
+                </p>
+                <div className="mt-auto pt-6">
+                  <a href={PLANS_URL} target="_blank" rel="noopener noreferrer" className="ui-btn ui-btn--p ui-btn--sm w-full">
+                    conhecer os planos
+                  </a>
+                  {!isLoggedIn && (
+                    <button
+                      type="button"
+                      onClick={() => onRequireLogin("Entre com a sua conta Terra Fértil para ver todas as combinações.")}
+                      className="mt-3 w-full text-center text-sm font-bold text-ui-accent underline-offset-4 hover:underline"
                     >
-                      {skill}
-                    </span>
-                  ))}
+                      já sou semente ou grão: entrar
+                    </button>
+                  )}
                 </div>
-              </div>
+              </li>
+            );
+          })}
+        </ol>
 
-              {/* Indústrias */}
-              {path.industries.length > 0 && (
-                <div className="flex items-center gap-1.5 text-xs text-ink-3 mb-4">
-                  <Building2 className="w-3.5 h-3.5 text-brand-light/70 shrink-0" />
-                  <span className="truncate">{path.industries.join(" • ")}</span>
-                </div>
-              )}
-            </div>
-
-            {/* Ações */}
-            <div className="pt-4 border-t border-line flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => onOpenDetails(path)}
-                className="flex-1 py-2 px-3 text-xs font-semibold text-ink hover:text-brand-light bg-dark-700/80 hover:bg-dark-700 rounded-lg border border-line transition-colors flex items-center justify-center gap-1.5"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>Ver Descritivo</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onOpenMentors(path)}
-                className="flex-1 py-2 px-3 text-xs font-semibold text-dark-900 btn-primary rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-sm"
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Buscar Mentor</span>
-              </button>
-            </div>
-          </div>
-        ))}
+        <div className="mt-10 flex flex-col items-center gap-3">
+          {shown < total && (
+            <button type="button" onClick={onShowMore} className="ui-btn ui-btn--g ui-btn--sm">
+              <Eye className="h-4 w-4" aria-hidden />
+              <span>ver outras experiências</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onCreateNew}
+            disabled={!isPremium}
+            aria-describedby={isPremium ? undefined : "criar-novas-nota"}
+            className="ui-btn ui-btn--p ui-btn--sm disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isPremium ? <Plus className="h-4 w-4" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />}
+            <span>criar novas combinações</span>
+          </button>
+          {!isPremium && (
+            <p id="criar-novas-nota" className="text-center text-xs text-ui-text3">
+              criar novas combinações é para os planos semente e grão.
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );

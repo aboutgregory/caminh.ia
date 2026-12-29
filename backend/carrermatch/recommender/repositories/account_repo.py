@@ -137,6 +137,7 @@ _DELETE_STEPS: tuple[tuple[str, str], ...] = (
     ("user_similarities", "DELETE FROM user_similarities WHERE $1 IN (user_a, user_b)"),
     ("plasticity_nodes", "DELETE FROM plasticity_nodes WHERE user_id = $1"),  # cascata: plasticity_edges
     ("ltp_predictions", "DELETE FROM ltp_predictions WHERE user_id = $1"),
+    ("navigator_routes", "DELETE FROM navigator_routes WHERE user_id = $1"),   # cascata: navigator_step_progress
     ("users", "DELETE FROM users WHERE id = $1"),
 )
 

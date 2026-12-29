@@ -31,6 +31,8 @@ export interface RecommendationResponse {
   generated_in_ms: number;
   saved: boolean;
   paths: CareerPath[];
+  /** caminhos encontrados que só semente e grão veem (o backend não envia) */
+  locked_paths: number;
 }
 
 export interface Mentor {
@@ -116,4 +118,78 @@ export interface UserDataExport {
     payload: Record<string, unknown>;
   }>;
   exportado_em: string;
+}
+
+export type TerraFertilPlan = "comunidade" | "semente" | "grao" | "especialista";
+
+export interface Membership {
+  active: boolean;
+  plan: TerraFertilPlan | null;
+}
+
+// ---------------------------------------------------------------- navegador de carreira
+export type Pace = "rapida" | "equilibrada" | "profunda";
+export type StepKind = "competencia" | "trilha" | "griot" | "comunidade" | "oportunidade" | "marco";
+export type HoursPerWeek = 5 | 10 | 20;
+
+export interface NavigatorStep {
+  key: string;
+  kind: StepKind;
+  title: string;
+  detail: string;
+  skills: string[];
+  weeks: number;
+  track?: string | null;
+  url?: string | null;
+}
+
+export interface NavigatorRoute {
+  pace: Pace;
+  label: string;
+  months: number;
+  weeks: number;
+  total_steps: number;
+  steps: NavigatorStep[];
+  locked_steps: number;
+  bridge_role: string | null;
+}
+
+export interface NavigatorResponse {
+  access: "completo" | "previa";
+  target_slug: string;
+  target_title: string;
+  met_skills: string[];
+  gap_skills: string[];
+  hours_per_week: HoursPerWeek;
+  routes: NavigatorRoute[];
+}
+
+export interface SavedStep extends NavigatorStep {
+  done: boolean;
+  done_at: string | null;
+  evidence: string | null;
+}
+
+export interface SavedRoute {
+  target_slug: string;
+  target_title: string;
+  pace: Pace;
+  label: string;
+  hours_per_week: HoursPerWeek;
+  months: number;
+  weeks: number;
+  total_steps: number;
+  done_steps: number;
+  progress: number;
+  level: number;
+  next_steps: string[];
+  steps: SavedStep[];
+  share_code: string | null;
+  created_at: string;
+}
+
+export interface NavigatorRequest {
+  role_slug: string;
+  experiences: string[];
+  hours_per_week: HoursPerWeek;
 }

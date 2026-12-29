@@ -12,10 +12,12 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 
-from carrermatch.api.auth import AuthUser, get_current_user
+from carrermatch.api.auth import AuthUser, get_current_user, get_terra_fertil
 from carrermatch.api.deps import AppServices, get_services
+from carrermatch.api.membership import FREE_PATHS, has_premium
 from carrermatch.api.rate_limit import rate_limit
 from carrermatch.api.schemas.recommendation_schema import CareerPathOut, RecommendationRequest, RecommendationResponse
+from carrermatch.integrations.terra_fertil import TerraFertilClient
 from carrermatch.recommender.engines.hybrid import InsufficientPathsError, NoSkillsDetectedError
 from carrermatch.recommender.repositories.write_repo import build_saved
 
@@ -43,6 +45,7 @@ async def create_recommendations(
     services: AppServices = Depends(get_services),
     user: AuthUser | None = Depends(get_current_user),
     x_session_id: UUID | None = Header(default=None),
+    terra_fertil: TerraFertilClient | None = Depends(get_terra_fertil),
 ) -> RecommendationResponse:
     started = time.perf_counter()
     session_id = x_session_id or uuid4()
@@ -60,6 +63,12 @@ async def create_recommendations(
         )
         msg = NO_SKILLS_MSG if isinstance(exc, NoSkillsDetectedError) else TOO_FEW_MSG
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=msg) from None
+
+    # corte por plano no backend: sem plano pago, só os 3 primeiros caminhos saem daqui (nem descritos)
+    found = len(paths)
+    full = await has_premium(user, terra_fertil)
+    if not full:
+        paths = paths[:FREE_PATHS]
 
     described = await claude.describe(body.experiences, paths)
     model_version = f"{PIPELINE_VERSION}+{claude.model_version}"
@@ -80,7 +89,7 @@ async def create_recommendations(
         "recommendation_generated", session_id=session_id, user_auth_id=user.id if user else None,
         request_id=request_id,
         payload={
-            "n_paths": len(paths), "role_ids": [p.role.id for p in paths], "latency_ms": elapsed_ms,
+            "n_paths": found, "shown": len(paths), "role_ids": [p.role.id for p in paths], "latency_ms": elapsed_ms,
             "fallback_descriptions": described.fallback_count, "saved": saved,
         },
     )
@@ -90,6 +99,7 @@ async def create_recommendations(
         model_version=model_version,
         generated_in_ms=elapsed_ms,
         saved=saved,
+        locked_paths=found - len(paths),
         paths=[
             CareerPathOut(
                 id=rank,
